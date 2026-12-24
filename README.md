@@ -23,3 +23,7 @@ Light-mode, offline-first 3-in-1 Front-of-House OS, **$0-commission direct booki
 firebase deploy --only hosting,firestore:rules,firestore:indexes --project tabledesk-58a36
 ```
 After deploying, paste the files in `google-apps-script/` (`Code.gs`, `Agent.gs`, `Orchestrator.gs`) into your **TableDesk — Customer CRM** Apps Script project, deploy as a Web App, and run `installTriggers()` and `installAiAgentTriggers()` once.
+
+## Stitch & Stitch Loop Integration
+- `.stitch/DESIGN.md`, `.stitch/SITE.md`, and `.stitch/next-prompt.md` are ready for Google Stitch MCP / `stitch-loop`.
+- `window.TableDeskMetrics` records strictly **PII-free** funnel, OS, and PDPA-guardrail events (`localStorage["tabledesk_metrics_v1"]` + `CustomEvent("tabledesk:metric")`), inspectable and exportable as JSON from **⚙️ Setup → Loop Signals (PII-Free)**.

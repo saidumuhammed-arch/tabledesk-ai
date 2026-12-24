@@ -945,6 +945,18 @@
         </div>
       </div>
 
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">📈 Loop Signals (PII-Free)</span>
+          <span class="tag teal">Stitch Loop Ready</span>
+        </div>
+        <div id="loopMetricsBox" style="font-size:12px;color:var(--muted);line-height:1.6;margin-bottom:8px;">Loading signals…</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-soft btn-xs" onclick="window.TableDeskMetrics.exportJson()">⬇ Export JSON</button>
+          <button type="button" class="btn btn-outline btn-xs" onclick="window.TableDeskMetrics.clear();renderLoopMetrics();">Clear Signals</button>
+        </div>
+      </div>
+
       <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
         <span style="font-size:12px;color:var(--muted);">Reset Veranda 42 demo state</span>
         <button class="btn btn-danger btn-xs" onclick="openModal('resetModal')">↺ Reset Demo</button>
@@ -1293,6 +1305,84 @@ Daniel Tan,+6597771234,2,20:15,Quandoo,Shellfish allergy</pre>
       document.getElementById("toastWrap").appendChild(el);
       setTimeout(() => el.remove(), 3500);
     }
+    /* ==================== STITCH LOOP TELEMETRY (STRICTLY PII-FREE) ==================== */
+    const METRICS_KEY = "tabledesk_metrics_v1";
+    const SAFE_METRIC_KEYS = new Set(["view", "tab", "mode", "source", "type", "pax", "rows", "offline", "needsManager", "optIn", "blockedNric", "durationMs"]);
+    let bookingStartTs = 0;
+    let bookingFormStartedForView = false;
+
+    function loadMetrics() {
+      try { const a = JSON.parse(localStorage.getItem(METRICS_KEY)); return Array.isArray(a) ? a : []; }
+      catch { return []; }
+    }
+    function sanitizeMeta(meta) {
+      const out = {};
+      if (!meta || typeof meta !== "object") return out;
+      Object.keys(meta).forEach(k => {
+        if (!SAFE_METRIC_KEYS.has(k)) return;
+        const v = meta[k];
+        if (typeof v === "number" && Number.isFinite(v)) out[k] = v;
+        else if (typeof v === "boolean") out[k] = v;
+        else if (typeof v === "string" && !NRIC_RE.test(v) && v.length <= 32) out[k] = v;
+      });
+      return out;
+    }
+    function trackMetric(event, meta) {
+      const evt = { event: String(event || "").slice(0, 48), ts: Date.now(), meta: sanitizeMeta(meta) };
+      const list = loadMetrics();
+      list.push(evt);
+      if (list.length > 500) list.splice(0, list.length - 500);
+      try { localStorage.setItem(METRICS_KEY, JSON.stringify(list)); } catch {}
+      if (window.__TD_DEBUG_METRICS__) console.debug("[TableDeskMetric]", evt);
+      try { window.dispatchEvent(new CustomEvent("tabledesk:metric", { detail: evt })); } catch {}
+    }
+    window.TableDeskMetrics = {
+      events: () => loadMetrics(),
+      summary: () => {
+        const list = loadMetrics();
+        const counts = {};
+        const pageViews = { landing: 0, booking: 0, os: 0 };
+        const durations = [];
+        list.forEach(e => {
+          counts[e.event] = (counts[e.event] || 0) + 1;
+          if (e.event === "page_view" && e.meta?.view && pageViews[e.meta.view] !== undefined) pageViews[e.meta.view]++;
+          if (e.event === "booking_submitted" && typeof e.meta?.durationMs === "number") durations.push(e.meta.durationMs);
+        });
+        durations.sort((a, b) => a - b);
+        const medianMs = durations.length ? durations[Math.floor(durations.length / 2)] : null;
+        const conv = pageViews.booking ? Math.round(((counts.booking_submitted || 0) / pageViews.booking) * 1000) / 10 : 0;
+        return {
+          totalEvents: list.length,
+          pageViews,
+          bookingsSubmitted: counts.booking_submitted || 0,
+          bookingConversionPct: conv,
+          medianBookingDurationMs: medianMs,
+          pdpaBlocks: counts.pdpa_nric_blocked || 0,
+          counts
+        };
+      },
+      exportJson: () => {
+        const payload = { exportedAt: new Date().toISOString(), piiFree: true, summary: window.TableDeskMetrics.summary(), events: loadMetrics() };
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }));
+        a.download = "tabledesk-loop-signals.json";
+        a.click();
+        URL.revokeObjectURL(a.href);
+        toast("Exported PII-free Loop Signals JSON!", "green");
+      },
+      clear: () => {
+        try { localStorage.removeItem(METRICS_KEY); } catch {}
+        toast("Cleared local Loop Signals.");
+      }
+    };
+    function renderLoopMetrics() {
+      const box = document.getElementById("loopMetricsBox");
+      if (!box) return;
+      const s = window.TableDeskMetrics.summary();
+      const med = s.medianBookingDurationMs !== null ? `${Math.round(s.medianBookingDurationMs / 100) / 10}s` : "—";
+      box.innerHTML = `Events: <strong>${s.totalEvents}</strong> · Views (Home/Book/OS): <strong>${s.pageViews.landing}/${s.pageViews.booking}/${s.pageViews.os}</strong><br/><code>/?book=</code> Conversion: <strong>${s.bookingConversionPct}%</strong> (${s.bookingsSubmitted} submitted, median ${med}) · PDPA Blocks: <strong>${s.pdpaBlocks}</strong>`;
+    }
+
     function openModal(id) { document.getElementById(id)?.classList.add("open"); }
     function closeModal(id) { document.getElementById(id)?.classList.remove("open"); }
     function copyText(text, msg) {
@@ -1402,6 +1492,8 @@ Daniel Tan,+6597771234,2,20:15,Quandoo,Shellfish allergy</pre>
       document.getElementById("landingView").classList.add("hidden");
       document.getElementById("bookingView").classList.add("hidden");
       document.getElementById("hostOsView").classList.remove("hidden");
+      trackMetric("demo_launched");
+      trackMetric("page_view", { view: "os" });
       renderOs(); syncChatLock(); window.scrollTo({ top:0, behavior:"smooth" });
     }
     function exitToLanding() {
@@ -1409,9 +1501,10 @@ Daniel Tan,+6597771234,2,20:15,Quandoo,Shellfish allergy</pre>
       document.getElementById("hostOsView").classList.add("hidden");
       document.getElementById("bookingView").classList.add("hidden");
       document.getElementById("landingView").classList.remove("hidden");
+      trackMetric("page_view", { view: "landing" });
       syncChatLock(); window.scrollTo({ top:0, behavior:"smooth" });
     }
-    function openMigrationModal() { openModal("migrationModal"); }
+    function openMigrationModal() { trackMetric("migration_modal_opened"); openModal("migrationModal"); }
     function runMigrationPreview() {
       closeModal("migrationModal");
       const imported = [
@@ -1419,6 +1512,7 @@ Daniel Tan,+6597771234,2,20:15,Quandoo,Shellfish allergy</pre>
         { id:"qm2"+Date.now(), guest:"Daniel Tan", phone:"+6597771234", email:"", pax:2, time:"20:15", source:"Quandoo", tags:["Shellfish Allergy"], notes:"Migrated from Quandoo", status:"confirmed", optIn:false }
       ];
       imported.forEach(r => { state.bookings.unshift(r); upsertCustomer({ name:r.guest, phone:r.phone, source:r.source, tags:r.tags, notes:r.notes, optIn:false }); });
+      trackMetric("migration_completed", { rows: imported.length });
       audit("1-click migrated 2 Quandoo bookings (31 Dec 2026 shutdown).", "Owner", "csv-migrator", "MIGRATED");
       launchDemoHost(); toast("Migrated 2 Quandoo bookings to OS & CRM!", "green");
     }
@@ -1473,9 +1567,12 @@ Daniel Tan,+6597771234,2,20:15,Quandoo,Shellfish allergy</pre>
       chatLogs[mode].push({ who:"usr", text: q });
       if (NRIC_RE.test(q) || /\bnric\b|\bfin\b/i.test(q)) {
         chatLogs[mode].push({ who:"danger", text:"🛡️ PDPA guard: never enter NRIC/FIN numbers." });
+        trackMetric("pdpa_nric_blocked", { source: "chat", mode });
+        trackMetric("copilot_command", { source: "chat", mode, blockedNric: true });
         audit("Blocked NRIC/FIN input in chatbot.", mode, "guardrail", "BLOCKED_NRIC");
         syncChatLock(); return;
       }
+      trackMetric("copilot_command", { source: "chat", mode, blockedNric: false });
       const s = q.toLowerCase();
       let reply = "";
 
@@ -1580,8 +1677,11 @@ Daniel Tan,+6597771234,2,20:15,Quandoo,Shellfish allergy</pre>
       cBox.classList.add("hidden"); rBox.classList.add("hidden"); rBox.className = "copilot-reply"; pendingCopilotAction = null;
       if (NRIC_RE.test(raw) || /\bnric\b|\bfin\b/i.test(raw)) {
         rBox.className = "copilot-reply danger"; rBox.textContent = "🛡️ PDPA BLOCKED: Never enter NRIC/FIN numbers."; rBox.classList.remove("hidden");
+        trackMetric("pdpa_nric_blocked", { source: "bar" });
+        trackMetric("copilot_command", { source: "bar", mode: "host", blockedNric: true });
         audit("Blocked NRIC/FIN in Host Copilot bar.", state.role, "guardrail", "BLOCKED_NRIC"); return;
       }
+      trackMetric("copilot_command", { source: "bar", mode: "host", blockedNric: false });
       const s = raw.toLowerCase();
       const findM = s.match(/find\s+table\s+for\s+(\d{1,2})|fits?\s+(\d{1,2})/);
       if (findM) {
@@ -1646,6 +1746,7 @@ Daniel Tan,+6597771234,2,20:15,Quandoo,Shellfish allergy</pre>
         document.getElementById("osPanel-" + t).classList.toggle("active", t === tab);
         document.getElementById("osTab-" + t).classList.toggle("active", t === tab);
       });
+      trackMetric("os_tab_switch", { tab });
       renderOs();
     }
     function setQueueTab(tab) {
@@ -1654,7 +1755,7 @@ Daniel Tan,+6597771234,2,20:15,Quandoo,Shellfish allergy</pre>
         document.getElementById("qTab-" + t).classList.toggle("active", t === tab);
       });
     }
-    function toggleOffline() { state.offline = !state.offline; save(); renderOs(); toast(state.offline ? "Offline mode ON (cached locally)." : "Back Online — live sync active."); }
+    function toggleOffline() { state.offline = !state.offline; trackMetric("offline_toggled", { offline: state.offline }); save(); renderOs(); toast(state.offline ? "Offline mode ON (cached locally)." : "Back Online — live sync active."); }
     function toggleZones() { state.showZones = !state.showZones; save(); renderFloor(); }
     function toggleStampMode() {
       state.stampMode = !state.stampMode;
@@ -1675,6 +1776,7 @@ Daniel Tan,+6597771234,2,20:15,Quandoo,Shellfish allergy</pre>
       a.basePax = a.basePax || a.pax; b.basePax = b.basePax || b.pax;
       a.mergedWith = b.id; a.pax = a.basePax + b.basePax;
       b.status = "merged_into"; b.mergedParent = a.id; b.guest = `Merged → ${a.id}`; b.elapsed = 0;
+      trackMetric("table_merged", { pax: a.pax });
       return { ok:true, primary:a, secondary:b };
     }
     function splitTable(t) {
@@ -1682,6 +1784,7 @@ Daniel Tan,+6597771234,2,20:15,Quandoo,Shellfish allergy</pre>
       const c = state.tables.find(x => x.id === t.mergedWith);
       if (c) { c.status="available"; c.mergedParent=""; c.guest=""; c.elapsed=0; c.pax=c.basePax||c.pax; }
       t.pax = t.basePax || t.pax; t.mergedWith = "";
+      trackMetric("table_split");
     }
     function renderOs() {
       document.getElementById("osVenuePill").textContent = state.config.restaurantName;
@@ -1813,6 +1916,7 @@ Daniel Tan,+6597771234,2,20:15,Quandoo,Shellfish allergy</pre>
       const free = state.tables.find(t => t.status === "available" && t.pax >= b.pax) || state.tables.find(t => t.status === "available");
       if (!free) { toast("No free table.", "red"); return; }
       free.status="seated"; free.guest=`${b.guest} (${b.pax}p)`; free.elapsed=1; b.status="seated";
+      trackMetric("table_seated", { source: "booking", pax: b.pax });
       audit(`Seated ${b.guest} at ${free.id}.`); renderOs(); toast(`Seated ${b.guest} at ${free.id}!`, "green");
     }
     function quickAddBooking() {
@@ -1838,6 +1942,7 @@ Daniel Tan,+6597771234,2,20:15,Quandoo,Shellfish allergy</pre>
       const free = state.tables.find(t => t.status === "available" && t.pax >= w.pax) || state.tables.find(t => t.status === "available");
       if (!free) { toast("No free table.", "red"); return; }
       free.status="seated"; free.guest=`${w.guest} (${w.pax}p)`; free.elapsed=1; state.walkins = state.walkins.filter(x => x.id !== id);
+      trackMetric("table_seated", { source: "walkin", pax: w.pax });
       audit(`Seated walk-in ${w.guest} at ${free.id}.`); renderOs(); toast(`Seated ${w.guest} at ${free.id}!`, "green");
     }
     function smartPasteBooking() {
@@ -1925,12 +2030,13 @@ Daniel Tan,+6597771234,2,20:15,Quandoo,Shellfish allergy</pre>
         }
       }
       a.status = "APPROVED";
+      trackMetric("agent_action_approved", { type: a.type || "general" });
       audit(`Approved ${a.loop}: ${a.title}`, "Agent", "human-in-the-loop", isWa ? "APPROVED_WA" : "EXECUTED");
       renderOs(); toast("Action approved & logged!", "green");
     }
     function dismissAgent(id) {
       const a = state.agentActions.find(x => x.id === id); if (!a) return;
-      a.status = "DISMISSED"; audit(`Dismissed ${a.title}`, "Agent", "human-in-the-loop", "DISMISSED"); renderOs();
+      a.status = "DISMISSED"; trackMetric("agent_action_dismissed", { type: a.type || "general" }); audit(`Dismissed ${a.title}`, "Agent", "human-in-the-loop", "DISMISSED"); renderOs();
     }
     function triggerMissedCall() {
       const phone = normSg(document.getElementById("simMcPhone").value.trim());
@@ -2095,6 +2201,8 @@ Daniel Tan,+6597771234,2,20:15,Quandoo,Shellfish allergy</pre>
         <div class="list-item"><div style="font-size:11px;color:var(--muted);">${esc(q.sender)}</div><div style="font-size:11.5px;font-family:monospace;margin:3px 0 6px;">${esc(q.raw)}</div><button class="btn btn-primary btn-xs" onclick="mapQuarantine('${esc(q.id)}')">Parse &amp; Map to Bookings</button></div>`).join("") || `<p style="font-size:12px;color:var(--muted);">Quarantine clear.</p>`;
       document.getElementById("shiftChecklist").innerHTML = state.checklist.map(c => `
         <label style="display:flex;align-items:center;gap:8px;font-size:12px;padding:6px 8px;background:var(--mist);border-radius:7px;cursor:pointer;"><input type="checkbox" ${c.done?"checked":""} onchange="toggleCheck('${esc(c.id)}')" /><span style="${c.done?"text-decoration:line-through;color:var(--muted);":""}">${esc(c.text)}</span></label>`).join("");
+      renderLoopMetrics();
+      trackMetric("admin_drawer_opened");
       document.getElementById("adminDrawer").classList.add("open");
     }
     function closeAdminDrawer() { document.getElementById("adminDrawer").classList.remove("open"); }
@@ -2159,7 +2267,7 @@ Daniel Tan,+6597771234,2,20:15,Quandoo,Shellfish allergy</pre>
       const log = document.getElementById("dinerInlineLog");
       const u = document.createElement("div"); u.className = "bk-msg usr"; u.textContent = msg; log.appendChild(u);
       let reply = "";
-      if (NRIC_RE.test(msg) || /\bnric\b|\bfin\b/i.test(msg)) reply = "Please do not share NRIC/FIN numbers (Singapore PDPA).";
+      if (NRIC_RE.test(msg) || /\bnric\b|\bfin\b/i.test(msg)) { trackMetric("pdpa_nric_blocked", { source: "diner_inline" }); reply = "Please do not share NRIC/FIN numbers (Singapore PDPA)."; }
       else {
         const s = msg.toLowerCase();
         const pm = s.match(/(\d{1,2})\s*(?:pax|people|guests?)/) || s.match(/(?:for|of)\s*(\d{1,2})\b/);
@@ -2170,6 +2278,7 @@ Daniel Tan,+6597771234,2,20:15,Quandoo,Shellfish allergy</pre>
           document.getElementById("bkPax").value = String(p);
           if (tm) document.getElementById("bkTime").value = parseTime24(tm[1]);
           if (hasNote) document.getElementById("bkNotes").value = msg;
+          trackMetric("booking_concierge_prefill", { pax: p });
           reply = p > Number(state.config.maxPartyAuto || 8)
             ? `Large party (${p}p > ${state.config.maxPartyAuto}) pre-filled — submit and our Manager will confirm via WhatsApp!`
             : `Pre-filled ${p} guests${tm ? " at "+document.getElementById("bkTime").value : ""} on the right!`;
@@ -2182,12 +2291,15 @@ Daniel Tan,+6597771234,2,20:15,Quandoo,Shellfish allergy</pre>
     }
     function openBookingView(name, showBack) {
       activeView = "booking"; syncUrl("booking");
+      bookingStartTs = Date.now();
+      bookingFormStartedForView = false;
       document.getElementById("landingView").classList.add("hidden");
       document.getElementById("hostOsView").classList.add("hidden");
       document.getElementById("bookingView").classList.remove("hidden");
       document.getElementById("bkTitle").textContent = name || state.config.restaurantName;
       document.getElementById("bkSlugTag").textContent = `/?book=${state.config.slug || "veranda42"}`;
       document.getElementById("bkBackBtn").classList.toggle("hidden", !showBack);
+      trackMetric("page_view", { view: "booking" });
       initInlineDinerChat(); resetBookingForm(); syncChatLock(); window.scrollTo({ top:0, behavior:"smooth" });
     }
     function exitBookingPreview() { launchDemoHost(); }
@@ -2198,6 +2310,8 @@ Daniel Tan,+6597771234,2,20:15,Quandoo,Shellfish allergy</pre>
       document.getElementById("bkOptIn").checked = false;
       document.getElementById("bkDone").classList.add("hidden");
       document.getElementById("bkForm").classList.remove("hidden");
+      bookingStartTs = Date.now();
+      bookingFormStartedForView = false;
     }
     function submitDirectBooking(e) {
       e.preventDefault();
@@ -2209,7 +2323,7 @@ Daniel Tan,+6597771234,2,20:15,Quandoo,Shellfish allergy</pre>
       const time = document.getElementById("bkTime").value;
       const notes = document.getElementById("bkNotes").value.trim();
       const optIn = document.getElementById("bkOptIn").checked;
-      if (NRIC_RE.test(guest) || NRIC_RE.test(notes)) { toast("NRIC/FIN is not permitted (Singapore PDPA).", "red"); return; }
+      if (NRIC_RE.test(guest) || NRIC_RE.test(notes)) { trackMetric("pdpa_nric_blocked", { source: "booking_form" }); toast("NRIC/FIN is not permitted (Singapore PDPA).", "red"); return; }
       const code = "TD-" + Math.floor(1000 + Math.random() * 9000);
       const needsMgr = pax > Number(state.config.maxPartyAuto || 8);
       const tags = optIn ? ["Opt-In"] : [];
@@ -2225,6 +2339,7 @@ Daniel Tan,+6597771234,2,20:15,Quandoo,Shellfish allergy</pre>
         draft:`Hi ${guest}, ${needsMgr ? "we're reviewing your large-group request" : "your table is confirmed"} for ${pax} at ${state.config.restaurantName} on ${date} at ${time} (Ref ${code})!`
       });
       mirrorExec({ type:"booking", id:code, date, ...rec });
+      trackMetric("booking_submitted", { pax, needsManager: needsMgr, optIn, durationMs: bookingStartTs ? Math.max(0, Date.now() - bookingStartTs) : 0 });
       audit(`Direct booking ${code}: ${guest} (${pax}p @ ${time}), OptIn=${optIn?"YES":"NO"}.`, "Diner", "direct-web", needsMgr?"ESCALATED":"CONFIRMED");
       document.getElementById("bkForm").classList.add("hidden");
       document.getElementById("bkDone").classList.remove("hidden");
@@ -2236,6 +2351,9 @@ Daniel Tan,+6597771234,2,20:15,Quandoo,Shellfish allergy</pre>
 
     /* ==================== BOOTSTRAP ==================== */
     window.onload = function () {
+      document.getElementById("bkForm")?.addEventListener("focusin", () => {
+        if (!bookingFormStartedForView) { bookingFormStartedForView = true; trackMetric("booking_form_started"); }
+      });
       const p = new URLSearchParams(location.search);
       const bookSlug = p.get("book");
       if (bookSlug) {
