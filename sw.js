@@ -1,6 +1,6 @@
 /* TableDesk AI — Auth-Safe Service Worker (Spark $0/mo) */
-const CACHE_NAME = "tabledesk-ai-shell-v2";
-const APP_SHELL = ["/", "/index.html", "/manifest.json"];
+const CACHE_NAME = "tabledesk-ai-shell-v3";
+const APP_SHELL = ["./", "./index.html", "./manifest.json"];
 
 const BYPASS_PATHS = ["/__/auth/", "/__/firebase/"];
 const BYPASS_HOSTS = [
@@ -47,7 +47,7 @@ self.addEventListener("fetch", (event) => {
   // Network-first for HTML/shell/manifest so deployments update immediately while working offline
   if (
     req.mode === "navigate" ||
-    url.pathname === "/" ||
+    url.pathname.endsWith("/") ||
     url.pathname.endsWith("/index.html") ||
     url.pathname.endsWith("/manifest.json")
   ) {
@@ -60,7 +60,7 @@ self.addEventListener("fetch", (event) => {
           }
           return res;
         })
-        .catch(() => caches.match(req).then((hit) => hit || caches.match("/index.html")))
+        .catch(() => caches.match(req).then((hit) => hit || caches.match("./index.html")))
     );
     return;
   }
