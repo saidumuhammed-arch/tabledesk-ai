@@ -1,0 +1,2253 @@
+<!DOCTYPE html>
+<html lang="en-SG">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>TableDesk AI — Offline-First Front-of-House OS &amp; 5-Loop Agent</title>
+  <meta name="description" content="Zero-API offline-first 2D floor plan, $0 direct bookings, 5-loop AI agent, 14-column Google Sheets CRM export, and PDPA-safe Singapore hospitality OS." />
+  <meta name="theme-color" content="#0B3B3C" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 56 56'%3E%3Crect width='56' height='56' rx='14' fill='%230B3B3C'/%3E%3Crect x='12' y='20' width='32' height='6' rx='3' fill='%23FBFBF9'/%3E%3Crect x='16' y='26' width='5' height='16' rx='2.5' fill='%23FBFBF9'/%3E%3Crect x='35' y='26' width='5' height='16' rx='2.5' fill='%23FBFBF9'/%3E%3Ccircle cx='42' cy='14' r='4' fill='%23F59E0B'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" />
+  <style>
+    /* ==================== STRICT LIGHT-MODE DESIGN SYSTEM ==================== */
+    :root {
+      --bg: #FBFBF9;
+      --surface: #FFFFFF;
+      --mist: #F2F6F5;
+      --deep-teal: #0B3B3C;
+      --teal: #0D9488;
+      --teal-dark: #0F766E;
+      --mint: #2DD4BF;
+      --amber: #F59E0B;
+      --amber-dark: #D97706;
+      --amber-soft: #FEF3C7;
+      --green: #15803D;
+      --green-soft: #DCFCE7;
+      --red: #B91C1C;
+      --red-soft: #FEE2E2;
+      --purple: #6D28D9;
+      --purple-soft: #EDE9FE;
+      --text: #132A2B;
+      --muted: #526667;
+      --border: #DCE3E2;
+      --radius: 14px;
+      --shadow-sm: 0 1px 3px rgba(11, 59, 60, 0.06);
+      --shadow-md: 0 16px 36px rgba(11, 59, 60, 0.14);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+    h1, h2, h3, h4 {
+      font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+      letter-spacing: -0.02em;
+    }
+    button, input, select, textarea { font-family: inherit; }
+    button { cursor: pointer; border: none; background: none; }
+    a { color: inherit; text-decoration: none; }
+    .hidden { display: none !important; }
+    .container { max-width: 1140px; margin: 0 auto; padding: 0 18px; }
+    .hp-field {
+      position: absolute !important; left: -9999px !important;
+      width: 1px !important; height: 1px !important; opacity: 0 !important; pointer-events: none !important;
+    }
+
+    /* ==================== BUTTONS, INPUTS, TAGS, CARDS ==================== */
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 10px 16px; border-radius: 10px; font-size: 13px; font-weight: 700;
+      transition: all 0.15s ease; white-space: nowrap;
+    }
+    .btn:hover { opacity: 0.94; transform: translateY(-1px); }
+    .btn:active { transform: translateY(0); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+    .btn-primary { background: var(--teal); color: #FFFFFF; }
+    .btn-primary:hover { background: var(--teal-dark); }
+    .btn-dark { background: var(--deep-teal); color: #FFFFFF; }
+    .btn-amber { background: var(--amber); color: var(--deep-teal); }
+    .btn-amber:hover { background: var(--amber-dark); color: #FFFFFF; }
+    .btn-soft { background: var(--mist); color: var(--deep-teal); }
+    .btn-outline { background: #FFFFFF; color: var(--deep-teal); border: 1.5px solid #CBD5E1; }
+    .btn-outline:hover { border-color: var(--deep-teal); background: var(--mist); }
+    .btn-green { background: var(--green-soft); color: var(--green); }
+    .btn-danger { background: var(--red-soft); color: var(--red); }
+    .btn-purple { background: var(--purple-soft); color: var(--purple); }
+    .btn-sm { padding: 7px 12px; font-size: 12px; border-radius: 8px; }
+    .btn-xs { padding: 5px 9px; font-size: 11px; border-radius: 6px; }
+
+    .input, .select, .textarea {
+      width: 100%; padding: 9px 11px; border-radius: 9px;
+      border: 1px solid var(--border); background: var(--surface);
+      font-size: 13px; color: var(--text); outline: none;
+    }
+    .input:focus, .select:focus, .textarea:focus {
+      border-color: var(--teal);
+      box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.12);
+    }
+    .textarea { resize: vertical; line-height: 1.45; }
+    .field { margin-bottom: 10px; }
+    .field label { display: block; font-size: 11.5px; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
+
+    .tag {
+      display: inline-flex; align-items: center; gap: 4px;
+      font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+      background: var(--mist); color: var(--deep-teal); white-space: nowrap;
+    }
+    .tag.amber { background: var(--amber-soft); color: #92400E; }
+    .tag.green { background: var(--green-soft); color: var(--green); }
+    .tag.red { background: var(--red-soft); color: var(--red); }
+    .tag.purple { background: var(--purple-soft); color: var(--purple); }
+    .tag.teal { background: #CCFBF1; color: var(--teal-dark); }
+
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 16px; box-shadow: var(--shadow-sm);
+    }
+    .card-head {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; flex-wrap: wrap; margin-bottom: 12px; padding-bottom: 10px;
+      border-bottom: 1px solid var(--mist);
+    }
+    .card-title { font-size: 15.5px; font-weight: 800; color: var(--deep-teal); }
+
+    /* ==================== VIEW 1: PUBLIC SAAS HOMEPAGE ==================== */
+    .urgency-bar {
+      background: var(--amber-soft); border-bottom: 1px solid #FCD34D;
+      color: #78350F; padding: 9px 16px; font-size: 12.5px; font-weight: 700;
+    }
+    .urgency-inner {
+      max-width: 1140px; margin: 0 auto;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .site-nav {
+      position: sticky; top: 0; z-index: 40;
+      background: rgba(251, 251, 249, 0.96); backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+    }
+    .site-nav-inner {
+      min-height: 66px; padding: 8px 0;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    }
+    .brand {
+      display: inline-flex; align-items: center; gap: 9px;
+      font-family: 'Plus Jakarta Sans', sans-serif; font-weight: 800; font-size: 19px; color: var(--deep-teal);
+    }
+    .brand span { color: var(--teal); }
+    .nav-links { display: flex; gap: 20px; font-size: 13.5px; font-weight: 600; color: var(--muted); }
+    .nav-links a:hover { color: var(--deep-teal); }
+
+    .hero { background: var(--deep-teal); color: #FFFFFF; padding: 52px 0 62px; }
+    .hero-grid { display: grid; grid-template-columns: 1.08fr 0.92fr; gap: 36px; align-items: center; }
+    .eyebrow {
+      display: inline-block; font-size: 11px; font-weight: 800; letter-spacing: 0.12em;
+      text-transform: uppercase; color: var(--amber); margin-bottom: 12px;
+    }
+    .hero h1 { font-size: clamp(30px, 4.4vw, 48px); line-height: 1.08; margin-bottom: 16px; color: #FFFFFF; }
+    .hero p.lead { font-size: 15.5px; color: #B8D4D2; max-width: 540px; margin-bottom: 22px; }
+    .hero-pills { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: #D2E8E6; margin-top: 18px; }
+
+    .auth-card {
+      background: #FFFFFF; color: var(--text); border-radius: 18px;
+      padding: 22px; box-shadow: 0 24px 50px rgba(0, 0, 0, 0.25);
+    }
+    .auth-tabs {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 5px;
+      background: var(--mist); padding: 4px; border-radius: 10px; margin-bottom: 14px;
+    }
+    .auth-tab { padding: 8px; border-radius: 8px; font-size: 12.5px; font-weight: 700; color: var(--muted); }
+    .auth-tab.active { background: var(--deep-teal); color: #FFFFFF; }
+
+    section.block { padding: 52px 0; }
+    section.mist { background: var(--mist); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+
+    .price-box {
+      background: #FFFFFF; border: 2px solid var(--teal); border-radius: 18px;
+      padding: 28px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px;
+      box-shadow: var(--shadow-sm); margin-bottom: 18px;
+    }
+    .price-num { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 42px; font-weight: 800; color: var(--deep-teal); }
+    .price-num span { font-size: 15px; font-weight: 600; color: var(--muted); }
+    .check-list { list-style: none; display: grid; gap: 8px; font-size: 13.5px; margin-top: 12px; }
+    .check-list li::before { content: "✓ "; color: var(--teal); font-weight: 800; }
+
+    .tier-card {
+      background: #FFFFFF; border: 1px solid var(--border); border-radius: 14px; padding: 18px;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    .tier-card.featured { border: 2px solid var(--teal); background: linear-gradient(180deg, #F0FDFA 0%, #FFFFFF 45%); }
+
+    footer { background: var(--deep-teal); color: #B8D4D2; padding: 30px 0; font-size: 12.5px; }
+
+    /* ==================== VIEW 2: HOST-STAND OS (3 CLEAN TABS) ==================== */
+    .os-topbar {
+      background: var(--deep-teal); color: #FFFFFF;
+      position: sticky; top: 0; z-index: 45;
+      box-shadow: 0 2px 12px rgba(11, 59, 60, 0.16);
+    }
+    .os-topbar-inner {
+      max-width: 1380px; margin: 0 auto; padding: 10px 16px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .os-tabs { display: flex; gap: 6px; overflow-x: auto; max-width: 100%; }
+    .os-tab {
+      padding: 8px 14px; border-radius: 9px; font-size: 12.5px; font-weight: 700;
+      color: #B8D4D2; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px;
+      transition: all 0.14s;
+    }
+    .os-tab:hover { background: rgba(255, 255, 255, 0.1); color: #FFFFFF; }
+    .os-tab.active { background: var(--teal); color: #FFFFFF; }
+    .os-count { background: var(--amber); color: var(--deep-teal); padding: 1px 6px; border-radius: 999px; font-size: 10.5px; font-weight: 800; }
+
+    .os-controls { display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
+    .pill-btn {
+      padding: 6px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 700;
+      color: #FFFFFF; background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.22);
+      white-space: nowrap; display: inline-flex; align-items: center; gap: 5px;
+    }
+    .pill-btn:hover { background: rgba(255, 255, 255, 0.22); }
+    .pill-btn.online { background: rgba(21, 128, 61, 0.42); border-color: #4ADE80; }
+    .pill-btn.offline { background: rgba(185, 28, 28, 0.55); border-color: #FCA5A5; }
+    .pill-btn.gear { background: var(--amber); color: var(--deep-teal); border-color: var(--amber); }
+
+    .os-main { max-width: 1380px; margin: 0 auto; padding: 16px; }
+    .os-panel { display: none; }
+    .os-panel.active { display: block; }
+
+    /* Host Action Copilot Bar */
+    .copilot-bar {
+      background: var(--surface); border: 1.5px solid var(--deep-teal);
+      border-radius: var(--radius); padding: 12px 14px; margin-bottom: 14px;
+      box-shadow: var(--shadow-sm);
+    }
+    .copilot-input-row { display: flex; gap: 8px; margin-bottom: 8px; }
+    .chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip {
+      background: var(--mist); color: var(--deep-teal); border: 1px solid var(--border);
+      border-radius: 999px; padding: 4px 10px; font-size: 11.5px; font-weight: 600;
+    }
+    .chip:hover { background: var(--teal); color: #FFFFFF; border-color: var(--teal); }
+    .copilot-confirm {
+      margin-top: 10px; padding: 11px 13px; border-radius: 10px;
+      background: var(--amber-soft); border: 1.5px solid var(--amber-dark);
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .copilot-reply {
+      margin-top: 10px; padding: 10px 12px; border-radius: 10px;
+      background: var(--mist); border-left: 4px solid var(--teal);
+      font-size: 12.5px; color: var(--text); white-space: pre-wrap;
+    }
+    .copilot-reply.danger { background: var(--red-soft); border-left-color: var(--red); color: var(--red); font-weight: 700; }
+
+    /* KPI Strip */
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 14px; }
+    .kpi-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 14px 16px; box-shadow: var(--shadow-sm);
+    }
+    .kpi-label { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .kpi-val { font-family: 'Plus Jakarta Sans', sans-serif; font-size: 25px; font-weight: 800; color: var(--deep-teal); margin-top: 3px; }
+    .kpi-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+
+    /* Floor Layout */
+    .floor-grid { display: grid; grid-template-columns: 350px 1fr; gap: 14px; align-items: start; }
+    .seg-tabs {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
+      background: var(--mist); padding: 4px; border-radius: 9px; margin-bottom: 10px;
+    }
+    .seg-btn { padding: 6px 4px; border-radius: 7px; font-size: 11px; font-weight: 700; color: var(--muted); }
+    .seg-btn.active { background: var(--deep-teal); color: #FFFFFF; }
+
+    .list-item {
+      border: 1px solid var(--border); border-radius: 10px; padding: 10px;
+      margin-bottom: 8px; background: var(--surface);
+    }
+    .list-item.vip { border-left: 4px solid var(--amber-dark); }
+
+    .floor-canvas {
+      position: relative; width: 100%; min-height: 430px;
+      background: radial-gradient(#CBD5E1 1px, transparent 1px) 0 0 / 20px 20px, #FCFBF8;
+      border: 1.5px dashed var(--border); border-radius: 12px; overflow: auto;
+    }
+    .floor-canvas.stamp-active { cursor: crosshair; border-color: var(--teal); }
+    .tbl-node {
+      position: absolute; width: 100px; height: 78px; border-radius: 10px;
+      border: 2px solid var(--deep-teal); background: var(--mist); color: var(--text);
+      padding: 6px 8px; cursor: grab; display: flex; flex-direction: column;
+      justify-content: space-between; box-shadow: 0 3px 8px rgba(11, 59, 60, 0.08);
+      user-select: none; touch-action: none; transition: box-shadow 0.12s;
+    }
+    .tbl-node.dragging { cursor: grabbing; z-index: 25; box-shadow: 0 12px 24px rgba(11, 59, 60, 0.22); }
+    .tbl-node.seated { background: var(--deep-teal); color: #FFFFFF; border-color: #07292A; }
+    .tbl-node.warn { background: var(--amber-soft); color: var(--text); border-color: var(--amber-dark); }
+    .tbl-node.over { background: var(--red-soft); color: var(--red); border-color: var(--red); }
+    .tbl-node.merged { box-shadow: 0 0 0 3px var(--purple-soft); border-color: var(--purple); }
+    .tbl-node.merged-child { background: var(--purple-soft); color: var(--purple); border: 2px dashed var(--purple); opacity: 0.86; }
+    .tbl-top { display: flex; justify-content: space-between; font-weight: 800; font-size: 11.5px; }
+    .tbl-guest { font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tbl-foot { display: flex; justify-content: space-between; font-size: 10px; opacity: 0.86; }
+
+    /* Agent Feed */
+    .filter-pills { display: flex; gap: 6px; flex-wrap: wrap; }
+    .filter-pill { padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 700; background: var(--mist); color: var(--muted); }
+    .filter-pill.active { background: var(--deep-teal); color: #FFFFFF; }
+    .agent-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; }
+    .agent-card {
+      background: #FFFFFF; border: 1px solid var(--border); border-left: 4px solid var(--teal);
+      border-radius: var(--radius); padding: 14px; display: flex; flex-direction: column; gap: 9px;
+      box-shadow: var(--shadow-sm);
+    }
+    .agent-card.quarantine { border-left-color: var(--red); }
+    .agent-card.missed { border-left-color: var(--amber-dark); }
+    .agent-card.winback { border-left-color: var(--purple); }
+    .agent-card.done { border-left-color: var(--green); opacity: 0.88; }
+    .agent-card.dismissed { border-left-color: #94A3B8; opacity: 0.65; }
+
+    .alert-banner {
+      background: var(--amber-soft); border: 1.5px solid var(--amber-dark);
+      border-radius: 10px; padding: 10px 14px; margin-bottom: 12px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      font-size: 12.5px; font-weight: 700; color: #78350F;
+    }
+
+    .data-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    .data-table th {
+      background: var(--mist); color: var(--deep-teal); font-size: 11px;
+      text-transform: uppercase; padding: 9px 10px; text-align: left; white-space: nowrap;
+    }
+    .data-table td { padding: 9px 10px; border-bottom: 1px solid var(--mist); vertical-align: middle; }
+
+    /* ==================== HIDDEN SLIDE-OVER ADMIN / SETUP DRAWER ==================== */
+    .drawer-backdrop {
+      position: fixed; inset: 0; background: rgba(11, 59, 60, 0.45);
+      z-index: 70; display: none; justify-content: flex-end;
+    }
+    .drawer-backdrop.open { display: flex; }
+    .drawer-panel {
+      width: 100%; max-width: 500px; height: 100%; background: var(--bg);
+      padding: 20px; overflow-y: auto; box-shadow: -12px 0 40px rgba(11, 59, 60, 0.22);
+      display: flex; flex-direction: column; gap: 14px;
+    }
+
+    /* ==================== VIEW 3: DIRECT BOOKING (?book=) ==================== */
+    #bookingView {
+      min-height: 100vh; padding: 24px 16px 88px;
+      background: linear-gradient(180deg, var(--mist) 0%, var(--bg) 100%);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+    }
+    .booking-wrap {
+      width: 100%; max-width: 960px; display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start;
+    }
+    .booking-card {
+      width: 100%; background: #FFFFFF; border: 1px solid var(--border);
+      border-radius: 18px; padding: 22px; box-shadow: var(--shadow-md);
+    }
+    .concierge-box {
+      height: 290px; overflow-y: auto; padding: 12px; background: var(--bg);
+      border: 1px solid var(--border); border-radius: 10px; display: flex; flex-direction: column; gap: 9px;
+      margin-bottom: 10px;
+    }
+    .bk-msg { max-width: 88%; padding: 9px 12px; border-radius: 12px; font-size: 12.5px; line-height: 1.45; }
+    .bk-msg.bot { align-self: flex-start; background: #FFFFFF; border: 1px solid var(--border); color: var(--text); }
+    .bk-msg.usr { align-self: flex-end; background: var(--teal); color: #FFFFFF; }
+
+    /* ==================== VIEW-LOCKED FLOATING AI CHATBOT ==================== */
+    #tdChatFab {
+      position: fixed; right: 18px; bottom: 18px; z-index: 60;
+      background: var(--deep-teal); color: #FFFFFF;
+      border: 1.5px solid rgba(45, 212, 191, 0.45); border-radius: 999px;
+      padding: 12px 17px; font-family: 'Plus Jakarta Sans', sans-serif;
+      font-size: 13px; font-weight: 800; display: inline-flex; align-items: center; gap: 8px;
+      box-shadow: 0 12px 28px rgba(11, 59, 60, 0.25);
+    }
+    #tdChatFab:hover { background: var(--teal); transform: translateY(-1px); }
+    .fab-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--amber); animation: tdPulse 2s infinite; }
+    @keyframes tdPulse {
+      0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.7); }
+      70% { box-shadow: 0 0 0 7px rgba(245, 158, 11, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+    }
+
+    #tdChatDrawer {
+      position: fixed; right: 18px; bottom: 74px; z-index: 65;
+      width: 380px; max-width: calc(100vw - 24px); height: 520px; max-height: calc(100vh - 96px);
+      background: var(--bg); border: 1.5px solid var(--border); border-radius: 18px;
+      box-shadow: var(--shadow-md); display: none; flex-direction: column; overflow: hidden;
+    }
+    #tdChatDrawer.open { display: flex; }
+    .td-chat-hd {
+      background: var(--deep-teal); color: #FFFFFF; padding: 12px 14px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .td-lock-badge {
+      display: inline-flex; align-items: center; gap: 4px;
+      font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14); color: #E2F1F0;
+    }
+    .td-chat-log { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 9px; }
+    .td-bubble {
+      max-width: 88%; padding: 9px 12px; border-radius: 12px;
+      font-size: 12.5px; line-height: 1.45; white-space: pre-wrap; word-break: break-word;
+    }
+    .td-bubble.bot { align-self: flex-start; background: #FFFFFF; border: 1px solid var(--border); color: var(--text); }
+    .td-bubble.usr { align-self: flex-end; background: var(--teal); color: #FFFFFF; }
+    .td-bubble.danger { align-self: flex-start; background: var(--red-soft); color: var(--red); border: 1px solid #FCA5A5; font-weight: 600; }
+    .td-action-card {
+      align-self: flex-start; width: 94%; background: #FFFFFF; border: 1.5px solid var(--teal);
+      border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 7px;
+      box-shadow: var(--shadow-sm);
+    }
+    .td-action-card.done { border-color: var(--green); background: var(--green-soft); }
+    .td-chips { display: flex; flex-wrap: wrap; gap: 5px; padding: 0 12px 8px; }
+    .td-chip {
+      background: var(--mist); color: var(--deep-teal); border: 1px solid var(--border);
+      border-radius: 999px; padding: 4px 9px; font-size: 11px; font-weight: 600;
+    }
+    .td-chip:hover { background: var(--teal); color: #FFFFFF; border-color: var(--teal); }
+    .td-form { display: flex; gap: 7px; padding: 10px 12px; background: #FFFFFF; border-top: 1px solid var(--border); }
+
+    /* Modals & Toasts */
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(11, 59, 60, 0.55);
+      display: none; place-items: center; padding: 16px; z-index: 90;
+    }
+    .modal-bg.open { display: grid; }
+    .modal {
+      background: var(--surface); width: 100%; max-width: 520px; border-radius: 16px;
+      padding: 20px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.28); max-height: 90vh; overflow-y: auto;
+    }
+    .toast-wrap {
+      position: fixed; bottom: 16px; left: 16px; z-index: 100;
+      display: flex; flex-direction: column; gap: 8px; max-width: calc(100vw - 32px);
+    }
+    .toast {
+      background: var(--deep-teal); color: #FFFFFF; border-left: 4px solid var(--amber);
+      padding: 10px 14px; border-radius: 10px; font-size: 12.5px; font-weight: 600;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+    }
+    .toast.green { border-left-color: #4ADE80; }
+    .toast.red { background: var(--red); border-left-color: #FCA5A5; }
+
+    /* ==================== RESPONSIVE (390px MOBILE CLEAN) ==================== */
+    @media (max-width: 960px) {
+      .hero-grid, .grid-2, .grid-3, .floor-grid, .booking-wrap { grid-template-columns: 1fr; }
+      .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+      .nav-links { display: none; }
+    }
+    @media (max-width: 600px) {
+      .os-main { padding: 11px 11px 88px; }
+      .os-tabs { flex-wrap: wrap; overflow-x: visible; gap: 4px; }
+      .os-tab { padding: 6px 10px; font-size: 11.5px; }
+      .hero { padding: 34px 0 44px; }
+      .copilot-input-row { flex-direction: column; }
+      .agent-grid { grid-template-columns: 1fr; }
+      .bk-row-3 { grid-template-columns: 0.9fr 1.2fr 0.9fr !important; }
+      .bk-row-3 label { white-space: nowrap; font-size: 11px; }
+      footer .container { padding-bottom: 58px; }
+      #tdChatDrawer { right: 8px; left: 8px; bottom: 72px; width: auto; max-width: none; height: 70vh; }
+      #tdChatFab { right: 12px; bottom: 14px; padding: 11px 15px; }
+      .toast-wrap { bottom: 70px; left: 10px; right: 10px; max-width: none; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ==================== VIEW 1: PUBLIC SAAS HOMEPAGE ==================== -->
+  <div id="landingView">
+    <div class="urgency-bar">
+      <div class="urgency-inner">
+        <span><strong>Quandoo Closure Alert:</strong> Full shutdown on <strong>31 Dec 2026</strong> · Zero-NRIC PDPA enforcement on <strong>1 Jan 2027</strong>.</span>
+        <button class="btn btn-dark btn-xs" onclick="openMigrationModal()">1-Click CSV Migration →</button>
+      </div>
+    </div>
+
+    <header class="site-nav">
+      <div class="container site-nav-inner">
+        <a href="#" class="brand">
+          <svg width="34" height="34" viewBox="0 0 56 56" fill="none" aria-hidden="true">
+            <rect width="56" height="56" rx="14" fill="#0B3B3C"/>
+            <rect x="12" y="20" width="32" height="6" rx="3" fill="#FBFBF9"/>
+            <rect x="16" y="26" width="5" height="16" rx="2.5" fill="#FBFBF9"/>
+            <rect x="35" y="26" width="5" height="16" rx="2.5" fill="#FBFBF9"/>
+            <circle cx="42" cy="14" r="4" fill="#F59E0B"/>
+          </svg>
+          <span>Table<span>Desk</span> AI</span>
+        </a>
+        <nav class="nav-links" aria-label="Primary">
+          <a href="#migration">Migration</a>
+          <a href="#pricing">Pricing</a>
+          <a href="#compliance">PDPA &amp; Security</a>
+        </nav>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-outline btn-sm" onclick="launchDemoHost()">Launch Live Demo (Veranda 42)</button>
+          <button class="btn btn-primary btn-sm" onclick="focusAuth('create')">+ Create Restaurant</button>
+        </div>
+      </div>
+    </header>
+
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <span class="eyebrow">Singapore Independent Venues · 15–80 Tables</span>
+          <h1>Offline-First Host OS &amp; 5-Loop Revenue Agent.</h1>
+          <p class="lead">Unify Chope, Oddle, Quandoo CSVs, walk-ins, and missed dinner-rush calls onto one 2D floor plan with $0-commission direct bookings and 9-tab Google Sheets CRM.</p>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;">
+            <button class="btn btn-amber" onclick="launchDemoHost()">Launch Live Demo (Veranda 42) →</button>
+            <button class="btn btn-outline" style="background:transparent;color:#FFFFFF;border-color:rgba(255,255,255,0.35);" onclick="openBookingView(state.config.restaurantName, true)">Open ?book= Direct Page ↗</button>
+          </div>
+          <div class="hero-pills">
+            <span>✓ 14 Tables / 58 Seats</span>
+            <span>✓ PDPA Section 26 &amp; Zero-NRIC</span>
+            <span>✓ Firebase Spark ($0 Core)</span>
+          </div>
+        </div>
+
+        <!-- Dual-Mode Account Card -->
+        <div class="auth-card" id="authCard">
+          <div class="auth-tabs">
+            <button id="tabCreate" class="auth-tab active" onclick="setAuthTab('create')">+ Create Restaurant</button>
+            <button id="tabSignin" class="auth-tab" onclick="setAuthTab('signin')">Existing Owner Sign In</button>
+          </div>
+          <form id="panelCreate" onsubmit="createOutletAndOpen(event)">
+            <h2 style="font-size:19px;color:var(--deep-teal);margin-bottom:4px;">Create Restaurant Account</h2>
+            <p style="font-size:12.5px;color:var(--muted);margin-bottom:12px;">Zero paperwork. Launch your live floor plan in 5 minutes.</p>
+            <div class="field"><label for="regName">Restaurant Name *</label><input id="regName" class="input" required placeholder="e.g. Veranda 42 Bistro & Bar" /></div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+              <div class="field"><label for="regArea">District / Area</label><input id="regArea" class="input" placeholder="Joo Chiat, SG" /></div>
+              <div class="field"><label for="regEmail">Owner Email *</label><input id="regEmail" class="input" type="email" required placeholder="owner@venue.sg" /></div>
+            </div>
+            <div class="field"><label for="regPass">Password (min 6 chars) *</label><input id="regPass" class="input" type="password" minlength="6" required placeholder="••••••••" /></div>
+            <button type="submit" class="btn btn-primary" style="width:100%;">Create Restaurant &amp; Open OS →</button>
+          </form>
+          <form id="panelSignin" class="hidden" onsubmit="ownerSignIn(event)">
+            <h2 style="font-size:19px;color:var(--deep-teal);margin-bottom:4px;">Existing Owner Sign In</h2>
+            <p style="font-size:12.5px;color:var(--muted);margin-bottom:12px;">Resume your floor plan, 5-loop agent feed, and CRM.</p>
+            <div class="field"><label for="loginEmail">Email *</label><input id="loginEmail" class="input" type="email" required placeholder="owner@venue.sg" /></div>
+            <div class="field"><label for="loginPass">Password *</label><input id="loginPass" class="input" type="password" required placeholder="••••••••" /></div>
+            <button type="submit" class="btn btn-dark" style="width:100%;">Sign In to Host OS →</button>
+          </form>
+          <div style="text-align:center;margin:9px 0;font-size:11.5px;color:var(--muted);">— or —</div>
+          <button type="button" class="btn btn-outline" style="width:100%;" onclick="googleSignInDemo()">
+            <span style="font-weight:800;color:var(--teal);">G</span> Continue with Google (Popup Ready)
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section id="migration" class="block">
+      <div class="container">
+        <div class="card" style="border-left:5px solid var(--amber-dark);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;">
+          <div style="max-width:680px;">
+            <span class="tag amber" style="margin-bottom:6px;">Quandoo Closure · 31 Dec 2026</span>
+            <h2 style="font-size:24px;color:var(--deep-teal);margin-bottom:6px;">1-Click CSV Migration for Displaced Venues</h2>
+            <p style="font-size:14px;color:var(--muted);">Export your guest list from Quandoo or spreadsheets and import into TableDesk without re-keying or collecting NRIC.</p>
+          </div>
+          <button class="btn btn-amber" onclick="openMigrationModal()">1-Click CSV Migration</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="pricing" class="block mist">
+      <div class="container">
+        <div class="price-box">
+          <div style="max-width:580px;">
+            <span class="tag teal">Transparent SGD Pricing</span>
+            <h2 style="font-size:28px;color:var(--deep-teal);margin-top:8px;">TableDesk Core + 5-Loop AI Agent</h2>
+            <div class="price-num">S$79 <span>/ outlet / month</span></div>
+            <ul class="check-list">
+              <li>14-day free trial · S$0 setup fee · 0% commission on direct bookings</li>
+              <li>Offline-first 2D floor plan, Host Action Copilot, walk-in waitlist, missed-call WhatsApp recovery &amp; 9:00 PM briefing</li>
+              <li>14-column Google Sheets CRM CSV export &amp; live 9-tab <code>/exec</code> mirroring</li>
+            </ul>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px;min-width:220px;">
+            <button class="btn btn-primary" onclick="launchDemoHost()">Try Veranda 42 Demo</button>
+            <button class="btn btn-outline" onclick="focusAuth('create')">Start 14-Day Trial</button>
+          </div>
+        </div>
+        <div class="grid-3">
+          <div class="tier-card">
+            <span class="tag">Direct Booking</span>
+            <strong style="font-size:22px;color:var(--deep-teal);">S$0 <span style="font-size:12px;color:var(--muted);font-weight:600;">/ cover</span></strong>
+            <p style="font-size:12.5px;color:var(--muted);">Dedicated <code>/?book=slug</code> page, Diner Concierge chat, honeypot spam guard, unticked PDPA opt-in, instant <code>TD-XXXX</code> code.</p>
+          </div>
+          <div class="tier-card featured">
+            <span class="tag teal">Core OS · Most Popular</span>
+            <strong style="font-size:22px;color:var(--deep-teal);">S$79 <span style="font-size:12px;color:var(--muted);font-weight:600;">/ outlet / mo</span></strong>
+            <p style="font-size:12.5px;color:var(--muted);">3-tab Host-Stand OS, 2D floor drag/snap/merge/stamp, Chope/Oddle/Quandoo sync, 9-tab Google Sheet CRM, hidden Admin drawer.</p>
+          </div>
+          <div class="tier-card">
+            <span class="tag purple">Recovery Add-On</span>
+            <strong style="font-size:22px;color:var(--deep-teal);">S$3–5 <span style="font-size:12px;color:var(--muted);font-weight:600;">/ recovered table</span></strong>
+            <p style="font-size:12.5px;color:var(--muted);">Host-verified revenue only: Quarantine template-drift parser, missed-call CRM callback, 45-day opt-in win-back, 9 PM briefing.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="compliance" class="block">
+      <div class="container">
+        <div class="grid-3" style="margin-bottom:16px;">
+          <div class="card"><span class="tag green" style="margin-bottom:8px;">PDPA Section 26 &amp; Zero-NRIC</span><h3 style="color:var(--deep-teal);margin-bottom:6px;">Privacy by Design</h3><p style="font-size:13px;color:var(--muted);">Zero NRIC/FIN fields with active regex blocking. Separate unticked marketing opt-in. Overseas Google Sheets CRM sync disclosed clearly.</p></div>
+          <div class="card"><span class="tag teal" style="margin-bottom:8px;">Offline-First</span><h3 style="color:var(--deep-teal);margin-bottom:6px;">Survives Wi-Fi Drops</h3><p style="font-size:13px;color:var(--muted);">LocalStorage/IndexedDB caching and auth-safe service worker keep seating, timers, and walk-ins moving during Friday-night rushes.</p></div>
+          <div class="card"><span class="tag amber" style="margin-bottom:8px;">5-Loop Agent</span><h3 style="color:var(--deep-teal);margin-bottom:6px;">Human-in-the-Loop</h3><p style="font-size:13px;color:var(--muted);">Every WhatsApp recovery, thank-you, win-back, and briefing draft waits for 1-tap staff approval before sending.</p></div>
+        </div>
+        <div style="background:var(--mist);border:1px solid var(--border);border-left:4px solid var(--teal);border-radius:12px;padding:14px 16px;font-size:12.5px;color:var(--muted);">
+          <strong style="color:var(--deep-teal);">Singapore PDPA Section 26 Cross-Border Disclosure:</strong>
+          Core floor operations run on Firebase <code>(default)</code> in <code>asia-southeast1</code> (Singapore) with opaque per-outlet isolation and zero NRIC/FIN collection. Enabling optional Google Sheets CRM mirroring transfers booking records to Google's cloud infrastructure outside Singapore under comparable contractual safeguards. Marketing outreach strictly requires explicit, unticked consent (<code>MarketingOptIn = YES</code>).
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <div class="container" style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;">
+        <span><strong>TableDesk AI</strong> · founders@tabledesk.sg · dpo@tabledesk.sg</span>
+        <span>Singapore PDPA &amp; DNC Ready · Firebase Spark (tabledesk-58a36)</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ==================== VIEW 2: HOST-STAND OS (3 CLEAN TABS ONLY) ==================== -->
+  <div id="hostOsView" class="hidden">
+    <header class="os-topbar">
+      <div class="os-topbar-inner">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <button type="button" class="brand" style="color:#FFFFFF;font-size:17px;" onclick="exitToLanding()" title="Return to SaaS Homepage">Table<span>Desk</span></button>
+          <span id="osVenuePill" class="tag teal">Veranda 42 Bistro &amp; Bar</span>
+        </div>
+
+        <nav class="os-tabs" aria-label="Host Stand Tabs">
+          <button id="osTab-floor" class="os-tab active" onclick="switchOsTab('floor')">1. Floor &amp; Waitlist</button>
+          <button id="osTab-agent" class="os-tab" onclick="switchOsTab('agent')">2. Agent Feed <span id="osAgentCount" class="os-count">5</span></button>
+          <button id="osTab-ops" class="os-tab" onclick="switchOsTab('ops')">3. Ops, CRM &amp; Logs</button>
+        </nav>
+
+        <div class="os-controls">
+          <button id="netBtn" class="pill-btn online" onclick="toggleOffline()">🟢 Online</button>
+          <button id="pinRolePill" class="pill-btn" onclick="openModal('pinModal')" title="Switch Host / Cashier / Manager PIN">🔐 Host (1111)</button>
+          <button class="pill-btn gear" onclick="openAdminDrawer()" aria-label="Open Admin and Setup Drawer">⚙️ Setup <span id="setupQBadge" class="os-count hidden" style="background:var(--red);color:#FFFFFF;">0</span></button>
+          <button class="pill-btn" onclick="exitToLanding()">Site</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="os-main">
+      <!-- TAB 1: FLOOR & WAITLIST -->
+      <section id="osPanel-floor" class="os-panel active">
+        <!-- Offline Host Action Copilot Bar -->
+        <div class="copilot-bar">
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:7px;">
+            <span style="font-size:12.5px;font-weight:800;color:var(--deep-teal);">🤖 Host Action Copilot <span class="tag teal" style="margin-left:4px;">Zero-API Offline Tool-Calling</span></span>
+            <span style="font-size:11px;color:var(--muted);">Mutations require 1-tap confirmation · NRIC/FIN blocked</span>
+          </div>
+          <div class="copilot-input-row">
+            <input id="copilotInput" class="input" placeholder="e.g. Find table for 6 · Seat Kenneth at B3 · Bump T2 +15m · Merge B1 and B2 · Log missed call 96441209" onkeydown="if(event.key==='Enter') runCopilotBar()" />
+            <button class="btn btn-primary btn-sm" onclick="runCopilotBar()">Run</button>
+          </div>
+          <div class="chip-row">
+            <button class="chip" onclick="quickCopilot('Find table for 6')">Find table for 6</button>
+            <button class="chip" onclick="quickCopilot('Seat Kenneth at B3')">Seat Kenneth at B3</button>
+            <button class="chip" onclick="quickCopilot('Bump T2 +15m')">Bump T2 +15m</button>
+            <button class="chip" onclick="quickCopilot('Merge B1 and B2')">Merge B1 and B2</button>
+            <button class="chip" onclick="quickCopilot('Log missed call 96441209')">Log missed call 96441209</button>
+            <button class="chip" onclick="quickCopilot('VIPs & allergies tonight')">VIPs &amp; allergies</button>
+            <button class="chip" onclick="quickCopilot('Overdue tables')">Overdue tables</button>
+          </div>
+          <div id="copilotConfirmBox" class="hidden"></div>
+          <div id="copilotReplyBox" class="hidden"></div>
+        </div>
+
+        <div class="floor-grid">
+          <!-- Left Queue Panel -->
+          <div class="card">
+            <div class="seg-tabs">
+              <button id="qTab-bookings" class="seg-btn active" onclick="setQueueTab('bookings')">Bookings</button>
+              <button id="qTab-walkins" class="seg-btn" onclick="setQueueTab('walkins')">Walk-Ins</button>
+              <button id="qTab-paste" class="seg-btn" onclick="setQueueTab('paste')">Smart Paste</button>
+              <button id="qTab-csv" class="seg-btn" onclick="setQueueTab('csv')">CSV</button>
+            </div>
+
+            <div id="qPanel-bookings">
+              <div style="display:flex;gap:6px;margin-bottom:8px;">
+                <input id="qGuest" class="input" placeholder="Quick-Add Guest" onkeydown="if(event.key==='Enter') quickAddBooking()" />
+                <input id="qPax" class="input" type="number" min="1" max="20" value="2" style="width:58px;text-align:center;" />
+                <button class="btn btn-primary btn-sm" onclick="quickAddBooking()">+Add</button>
+              </div>
+              <button class="btn btn-amber btn-xs" style="width:100%;margin-bottom:10px;" onclick="openModal('missedCallModal')">📞 Log Missed Call (Instant WA Draft)</button>
+              <div id="bookingsList" style="max-height:420px;overflow-y:auto;"></div>
+            </div>
+
+            <div id="qPanel-walkins" class="hidden">
+              <div style="display:grid;gap:6px;margin-bottom:10px;">
+                <input id="wlGuest" class="input" placeholder="Walk-in Guest Name" />
+                <div style="display:flex;gap:6px;">
+                  <input id="wlPhone" class="input" placeholder="+65 9xxx xxxx" />
+                  <input id="wlPax" class="input" type="number" min="1" max="20" value="2" style="width:58px;text-align:center;" />
+                  <button class="btn btn-amber btn-sm" onclick="addWalkin()">Queue</button>
+                </div>
+              </div>
+              <div id="walkinsList" style="max-height:400px;overflow-y:auto;"></div>
+            </div>
+
+            <div id="qPanel-paste" class="hidden">
+              <p style="font-size:11.5px;color:var(--muted);margin-bottom:6px;">Paste WhatsApp, Chope, Oddle, or Quandoo booking text:</p>
+              <textarea id="pasteBox" class="textarea" rows="5" placeholder="Guest Name: Daniel Tan&#10;Party Size: 4 pax&#10;Time: 8:00 PM&#10;Phone: +65 9777 1234&#10;Notes: VIP, nut allergy"></textarea>
+              <button class="btn btn-primary btn-sm" style="width:100%;margin-top:8px;" onclick="smartPasteBooking()">Extract &amp; Save</button>
+            </div>
+
+            <div id="qPanel-csv" class="hidden">
+              <p style="font-size:11.5px;color:var(--muted);margin-bottom:6px;">Upload or paste CSV (<code>Guest,Phone,Pax,Time,Source,Notes</code>):</p>
+              <input type="file" accept=".csv,text/csv" class="input" style="padding:6px;margin-bottom:8px;font-size:12px;" onchange="handleCsvFile(event)" />
+              <textarea id="csvBox" class="textarea" rows="4" placeholder="Guest,Phone,Pax,Time,Source,Notes&#10;Rachel Lim,+6591234411,4,19:30,Quandoo,Anniversary"></textarea>
+              <div style="display:flex;gap:6px;margin-top:8px;">
+                <button class="btn btn-outline btn-sm" style="flex:1;" onclick="loadQuandooSample()">Quandoo CSV</button>
+                <button class="btn btn-primary btn-sm" style="flex:1;" onclick="importCsv()">Import</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right 2D Floor Plan Canvas -->
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <span class="card-title" id="floorHeading">Veranda 42 Bistro &amp; Bar — 2D Floor Plan</span>
+                <span id="floorStats" class="tag teal" style="margin-left:8px;">2/14 Seated · 58 Seats</span>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                <button id="zonesBtn" class="btn btn-soft btn-sm" onclick="toggleZones()">Zones: ON</button>
+                <select id="stampPaxSel" class="select hidden" style="width:auto;padding:5px 8px;font-size:12px;">
+                  <option value="2">2p</option>
+                  <option value="4" selected>4p</option>
+                  <option value="6">6p</option>
+                  <option value="8">8p</option>
+                </select>
+                <button id="stampBtn" class="btn btn-outline btn-sm" onclick="toggleStampMode()">Tap-to-Stamp: OFF</button>
+                <button class="btn btn-soft btn-sm" onclick="openBookingView(state.config.restaurantName, true)">?book= ↗</button>
+              </div>
+            </div>
+            <div id="floorCanvas" class="floor-canvas"></div>
+            <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:10px;font-size:11.5px;color:var(--muted);">
+              <span id="zoneBalancerText">Next Zone Up: Sec B (Marcus · Booths)</span>
+              <span>Drag (20px snap) · Tap for Seat / Merge / +15m · <strong style="color:var(--amber-dark);">Amber &ge;75m</strong> · <strong style="color:var(--red);">Red &ge;90m</strong> · <strong style="color:var(--purple);">Purple = Merged</strong></span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: 5-LOOP AGENT FEED -->
+      <section id="osPanel-agent" class="os-panel">
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">Tonight's Covers</div>
+            <div id="kpiCovers" class="kpi-val">12 / 58</div>
+            <div class="kpi-sub">Total booked vs. slot capacity</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Seated Tables</div>
+            <div id="kpiSeated" class="kpi-val">2 / 14</div>
+            <div class="kpi-sub">Live 2D floor occupancy</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Pending AI Actions</div>
+            <div id="kpiPending" class="kpi-val" style="color:var(--amber-dark);">5</div>
+            <div class="kpi-sub">Human-in-the-loop outbox</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Est. Recovered Revenue</div>
+            <div id="kpiRevenue" class="kpi-val" style="color:var(--green);">S$540</div>
+            <div class="kpi-sub">Saved from missed calls &amp; drift</div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-bottom:14px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
+          <div>
+            <div class="card-title">5-Loop AI Agent Action Feed</div>
+            <div style="font-size:12px;color:var(--muted);">Quarantine Recovery · Missed-Call Callback · Post-Dining Thank-You · 45-Day Win-Back · 9:00 PM Briefing</div>
+          </div>
+          <div style="display:flex;gap:7px;flex-wrap:wrap;">
+            <button class="btn btn-amber btn-sm" onclick="openModal('missedCallModal')">📞 Missed Call</button>
+            <button class="btn btn-danger btn-sm" onclick="simulateBrokenChopeEmail()">📧 Drift Email</button>
+            <button class="btn btn-purple btn-sm" onclick="runWinBackScan()">🔄 45-Day Win-Back</button>
+            <button class="btn btn-soft btn-sm" onclick="simulatePitchRush()">⚡ Pitch Rush</button>
+            <button class="btn btn-dark btn-sm" onclick="openBriefingModal()">📊 9:00 PM Briefing</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <span class="card-title">Human-in-the-Loop Outbox (PDPA &amp; DNC Safe)</span>
+            <div class="filter-pills">
+              <button id="flt-PENDING" class="filter-pill active" onclick="setAgentFilter('PENDING')">Pending</button>
+              <button id="flt-APPROVED" class="filter-pill" onclick="setAgentFilter('APPROVED')">Approved</button>
+              <button id="flt-DISMISSED" class="filter-pill" onclick="setAgentFilter('DISMISSED')">Dismissed</button>
+              <button id="flt-ALL" class="filter-pill" onclick="setAgentFilter('ALL')">All</button>
+            </div>
+          </div>
+          <div id="agentFeedGrid" class="agent-grid"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: OPS, CRM & LOGS -->
+      <section id="osPanel-ops" class="os-panel">
+        <div id="cashierAlertsWrap"></div>
+
+        <div class="grid-2" style="margin-bottom:14px;">
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title">Shift Handover Summary</span>
+              <div style="display:flex;gap:6px;">
+                <button class="btn btn-soft btn-xs" onclick="openBriefingModal()">Preview 9 PM</button>
+                <button class="btn btn-outline btn-xs" onclick="copyBriefing()">Copy</button>
+              </div>
+            </div>
+            <div id="handoverBox" style="font-size:13px;line-height:1.7;"></div>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title">Google Sheets CRM Export</span>
+              <button class="btn btn-primary btn-sm" onclick="exportSheetsCsv()">⬇ Export 14-Col CSV</button>
+            </div>
+            <p style="font-size:12px;color:var(--muted);margin-bottom:8px;">Matches <code>Customers</code> schema (<code>CustomerID, FullName, PhoneSG, Email, VisitCount, NoShowCount, FirstVisit, LastVisit, LastSource, MarketingOptIn, OptInUpdatedAt, Tags, DietaryNotes, ContactResourceName</code>).</p>
+            <div id="crmSummaryBadge" class="tag teal">0 Grouped Guests</div>
+          </div>
+        </div>
+
+        <div class="grid-2" style="margin-bottom:14px;">
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title">Kitchen Dietary &amp; Cake Watchlist</span>
+              <span class="tag amber">Auto-Derived</span>
+            </div>
+            <div id="kitchenWatchlist"></div>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title">PIN-Locked Cashier Alerts</span>
+              <span class="tag">Cashier 2222 / Mgr 9999</span>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+              <button class="btn btn-amber btn-xs" onclick="addCashierAlert('VIP Comp Dessert — Dr. Kavitha (T4)')">+ VIP Comp</button>
+              <button class="btn btn-amber btn-xs" onclick="addCashierAlert('CTA 15% Discount — Melissa Teo')">+ CTA 15% Discount</button>
+              <button class="btn btn-amber btn-xs" onclick="addCashierAlert('Gift Cert S$100 — Table T2')">+ GC Redemption</button>
+              <button class="btn btn-amber btn-xs" onclick="addCashierAlert('Fully Paid Pre-Order — Kenneth & Grace')">+ Fully Paid</button>
+            </div>
+            <p style="font-size:12px;color:var(--muted);">Shawl counter, digital shift signature, Quarantine queue, and <code>Agent_Config</code> live inside the hidden <strong>⚙️ Setup</strong> drawer to keep rush-hour screens clean.</p>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-head"><span class="card-title">Unified Guest CRM (By +65 Phone)</span></div>
+            <div style="overflow-x:auto;">
+              <table class="data-table">
+                <thead><tr><th>Guest &amp; Phone</th><th>Visits / NS</th><th>Source</th><th>Opt-In</th><th>Tags</th><th>WA</th></tr></thead>
+                <tbody id="crmBody"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <span class="card-title">Immutable Audit Log (SGT)</span>
+              <span class="tag purple">Append-Only</span>
+            </div>
+            <div id="auditList" style="max-height:360px;overflow-y:auto;"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- ==================== HIDDEN SLIDE-OVER ADMIN / SETUP DRAWER ==================== -->
+  <div id="adminDrawer" class="drawer-backdrop" onclick="if(event.target===this) closeAdminDrawer()">
+    <div class="drawer-panel">
+      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--border);padding-bottom:10px;">
+        <div>
+          <h3 style="color:var(--deep-teal);">⚙️ Admin &amp; Setup Drawer</h3>
+          <div style="font-size:11.5px;color:var(--muted);">Firebase Spark · Agent_Config · Quarantine · Shift Sign-Off</div>
+        </div>
+        <button class="btn btn-soft btn-sm" onclick="closeAdminDrawer()">Close &times;</button>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="card-title">Firebase Spark Project</span><span class="tag green">tabledesk-58a36</span></div>
+        <div style="font-size:12px;color:var(--muted);line-height:1.6;">
+          Region: <code>asia-southeast1</code> · Auth: Google + Email · Offline: IndexedDB/localStorage · 9-Tab Sheet Contract
+        </div>
+        <div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:10px;">
+          <span id="drawerRoleTag" class="tag teal">Host (1111)</span>
+          <button class="btn btn-dark btn-xs" onclick="openModal('pinModal')">Switch PIN Role</button>
+          <button class="btn btn-outline btn-xs" onclick="exitToLanding();closeAdminDrawer()">Exit to Site</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="card-title">Sync Keys &amp; Agent_Config</span></div>
+        <div class="field"><label for="admName">RestaurantName</label><input id="admName" class="input" /></div>
+        <div class="field"><label for="admAddr">Address</label><input id="admAddr" class="input" /></div>
+        <div class="field"><label for="admHours">OperatingHours</label><input id="admHours" class="input" /></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;">
+          <div class="field"><label for="admMaxPax">MaxPax</label><input id="admMaxPax" class="input" type="number" min="0" max="50" /></div>
+          <div class="field"><label for="admSeats">SeatsCap</label><input id="admSeats" class="input" type="number" min="10" max="300" /></div>
+          <div class="field"><label for="admLapsed">LapsedD</label><input id="admLapsed" class="input" type="number" min="7" max="180" /></div>
+        </div>
+        <div class="field"><label for="admReview">ReviewLink</label><input id="admReview" class="input" type="url" /></div>
+        <div class="field"><label for="admModel">GeminiModel (Free Tier)</label><input id="admModel" class="input" /></div>
+        <div class="field">
+          <label for="admIngest">ingestKey (24+ char secret)</label>
+          <div style="display:flex;gap:6px;">
+            <input id="admIngest" class="input" readonly style="font-family:monospace;font-size:11.5px;" />
+            <button class="btn btn-soft btn-xs" onclick="copyText(state.config.ingestKey, 'ingestKey copied!')">Copy</button>
+            <button class="btn btn-outline btn-xs" onclick="regenIngestKey()">Regen</button>
+          </div>
+        </div>
+        <div class="field"><label for="admWebApp">Google Sheet Web App URL (/exec)</label><input id="admWebApp" class="input" placeholder="https://script.google.com/macros/s/.../exec" /></div>
+        <button class="btn btn-primary btn-sm" style="width:100%;" onclick="saveAdminConfig()">Save Agent_Config</button>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <span class="card-title">Parser Quarantine Queue <span id="drawerQCount" class="tag red">0</span></span>
+          <button class="btn btn-amber btn-xs" onclick="addQuarantineDrift()">+ Drift Sample</button>
+        </div>
+        <div id="drawerQuarantine"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="card-title">Shawl / Amenity Counter</span></div>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;">
+          <span>Opening: <strong id="shawlOpenVal">12</strong> · Issued: <strong id="shawlIssuedVal">2</strong></span>
+          <div style="display:flex;gap:6px;">
+            <button class="btn btn-soft btn-xs" onclick="adjustShawl(1)">+ Issue</button>
+            <button class="btn btn-outline btn-xs" onclick="adjustShawl(-1)">- Return</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><span class="card-title">Shift Checklist &amp; Signature</span></div>
+        <div id="shiftChecklist" style="display:grid;gap:6px;margin-bottom:10px;"></div>
+        <canvas id="sigCanvas" width="420" height="120" style="width:100%;height:120px;border:1.5px dashed var(--teal);border-radius:10px;background:#FCFBF8;cursor:crosshair;touch-action:none;"></canvas>
+        <div style="display:flex;gap:8px;margin-top:8px;">
+          <button class="btn btn-outline btn-xs" onclick="clearSigPad()">Clear</button>
+          <button class="btn btn-primary btn-xs" style="flex:1;" onclick="signOffShift()">Sign Off Shift &amp; Log ✓</button>
+        </div>
+      </div>
+
+      <div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <span style="font-size:12px;color:var(--muted);">Reset Veranda 42 demo state</span>
+        <button class="btn btn-danger btn-xs" onclick="openModal('resetModal')">↺ Reset Demo</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== VIEW 3: DIRECT BOOKING (?book=) ==================== -->
+  <div id="bookingView" class="hidden">
+    <div style="width:100%;max-width:960px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+        <span class="tag green">$0 Direct Booking</span>
+        <span id="bkSlugTag" class="tag teal">/?book=veranda42</span>
+      </div>
+      <button id="bkBackBtn" class="btn btn-soft btn-xs hidden" onclick="exitBookingPreview()">← Back to Host OS</button>
+    </div>
+
+    <div class="booking-wrap">
+      <!-- Diner Concierge Side Card -->
+      <div class="booking-card">
+        <div class="card-head">
+          <span class="card-title">💬 Diner Concierge</span>
+          <span class="tag">Auto-fills form →</span>
+        </div>
+        <div id="dinerInlineLog" class="concierge-box"></div>
+        <div class="chip-row" style="margin-bottom:9px;">
+          <button class="chip" onclick="sendDinerInline('4 pax at 7:30 PM, nut allergy')">4 pax at 7:30 PM</button>
+          <button class="chip" onclick="sendDinerInline('Opening hours?')">Opening hours?</button>
+          <button class="chip" onclick="sendDinerInline('Birthday cake policy?')">Cake policy?</button>
+          <button class="chip" onclick="sendDinerInline('Group of 10 pax')">Group of 10</button>
+        </div>
+        <div style="display:flex;gap:7px;">
+          <input id="dinerInlineInput" class="input" placeholder="e.g. Table for 4 at 7:30 PM..." onkeydown="if(event.key==='Enter') sendDinerInline()" />
+          <button class="btn btn-primary btn-sm" onclick="sendDinerInline()">Send</button>
+        </div>
+      </div>
+
+      <!-- Mobile-First Direct Reservation Form -->
+      <div class="booking-card">
+        <h2 id="bkTitle" style="color:var(--deep-teal);font-size:22px;margin-bottom:4px;">Veranda 42 Bistro &amp; Bar</h2>
+        <p style="font-size:12.5px;color:var(--muted);margin-bottom:14px;">Instant reservation to the host stand. Zero NRIC/FIN required.</p>
+        <form id="bkForm" onsubmit="submitDirectBooking(event)">
+          <input id="bkHp" type="text" class="hp-field" tabindex="-1" autocomplete="off" aria-hidden="true" />
+          <div class="field"><label for="bkName">Full Name *</label><input id="bkName" class="input" required maxlength="80" placeholder="Wei Ling Koh" /></div>
+          <div class="field"><label for="bkPhone">Singapore WhatsApp (+65) *</label><input id="bkPhone" class="input" type="tel" required placeholder="+65 9123 4567" /></div>
+          <div class="bk-row-3" style="display:grid;grid-template-columns:1fr 1.2fr 1fr;gap:8px;">
+            <div class="field"><label for="bkPax">Guests *</label><input id="bkPax" class="input" type="number" min="1" max="20" value="2" required /></div>
+            <div class="field"><label for="bkDate">Date *</label><input id="bkDate" class="input" type="date" required /></div>
+            <div class="field"><label for="bkTime">Time *</label><input id="bkTime" class="input" type="time" value="19:30" required /></div>
+          </div>
+          <div class="field"><label for="bkNotes">Dietary Notes / Occasion (No NRIC/FIN)</label><input id="bkNotes" class="input" maxlength="240" placeholder="Nut allergy, birthday cake, high chair" /></div>
+          <label style="display:flex;align-items:flex-start;gap:8px;font-size:11.5px;color:var(--muted);margin:10px 0 14px;cursor:pointer;">
+            <input id="bkOptIn" type="checkbox" style="margin-top:2px;" />
+            <span>Optional WhatsApp marketing updates (unchecked by default · PDPA/DNC).</span>
+          </label>
+          <button type="submit" class="btn btn-primary" style="width:100%;">Confirm $0 Reservation</button>
+        </form>
+        <div id="bkDone" class="hidden" style="text-align:center;padding:12px 0;">
+          <div style="font-size:32px;margin-bottom:4px;">✅</div>
+          <span id="bkCode" class="tag green" style="font-size:13px;padding:4px 12px;margin-bottom:8px;">TD-0000</span>
+          <h3 style="color:var(--deep-teal);margin-bottom:6px;">Reservation Confirmed</h3>
+          <p id="bkSummary" style="font-size:13px;color:var(--muted);margin-bottom:14px;"></p>
+          <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+            <a id="bkWaLink" href="#" target="_blank" rel="noopener" class="btn btn-primary btn-sm">WhatsApp Confirm ↗</a>
+            <button class="btn btn-outline btn-sm" onclick="resetBookingForm()">Book Another</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== VIEW-LOCKED FLOATING AI CHATBOT ==================== -->
+  <button id="tdChatFab" type="button" onclick="toggleChat()">
+    <span class="fab-dot"></span>
+    <span id="tdChatFabLabel">TableDesk AI</span>
+  </button>
+
+  <aside id="tdChatDrawer" aria-label="TableDesk AI Chatbot">
+    <div class="td-chat-hd">
+      <div>
+        <div id="tdChatTitle" style="font-family:'Plus Jakarta Sans',sans-serif;font-size:14px;font-weight:800;">TableDesk AI</div>
+        <div style="font-size:11px;color:var(--mint);font-weight:600;display:flex;align-items:center;gap:5px;">
+          <span id="tdChatLockSub">Locked · Sales Mode</span>
+          <span class="td-lock-badge">🔒 View-Locked</span>
+        </div>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button class="btn btn-soft btn-xs" onclick="clearChatMode()" title="Clear chat">Clear</button>
+        <button class="btn btn-soft btn-xs" onclick="toggleChat(false)" aria-label="Close chatbot">&times;</button>
+      </div>
+    </div>
+    <div id="tdChatLog" class="td-chat-log"></div>
+    <div id="tdChatChips" class="td-chips"></div>
+    <form class="td-form" onsubmit="sendChat(event)">
+      <input id="tdChatInput" class="input" placeholder="Ask a question..." autocomplete="off" />
+      <button class="btn btn-primary btn-sm" type="submit">Send</button>
+    </form>
+  </aside>
+
+  <!-- ==================== MODALS ==================== -->
+  <div id="migrationModal" class="modal-bg" onclick="if(event.target===this) closeModal('migrationModal')">
+    <div class="modal">
+      <h3 style="color:var(--deep-teal);margin-bottom:6px;">Quandoo 1-Click CSV Migration</h3>
+      <p style="font-size:12.5px;color:var(--muted);margin-bottom:10px;">Imports sample Quandoo bookings cleanly into the Host-Stand OS &amp; CRM (zero NRIC fields, 31 Dec 2026 shutdown ready).</p>
+      <pre style="background:var(--mist);padding:10px;border-radius:9px;font-size:11.5px;overflow-x:auto;margin-bottom:12px;">Guest,Phone,Pax,Time,Source,Notes
+Rachel Lim,+6591234411,4,19:30,Quandoo,Anniversary
+Daniel Tan,+6597771234,2,20:15,Quandoo,Shellfish allergy</pre>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button class="btn btn-soft btn-sm" onclick="closeModal('migrationModal')">Close</button>
+        <button class="btn btn-primary btn-sm" onclick="runMigrationPreview()">Import &amp; Open Host OS</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="pinModal" class="modal-bg" onclick="if(event.target===this) closeModal('pinModal')">
+    <div class="modal" style="max-width:400px;">
+      <h3 style="color:var(--deep-teal);margin-bottom:6px;">🔐 Switch Role PIN</h3>
+      <p style="font-size:12.5px;color:var(--muted);margin-bottom:10px;">Host (1111) · Cashier (2222) · Manager (9999)</p>
+      <div class="field">
+        <label for="pinEntry">4-Digit PIN</label>
+        <input id="pinEntry" class="input" type="password" inputmode="numeric" maxlength="4" placeholder="1111, 2222, or 9999" onkeydown="if(event.key==='Enter') applyPin(this.value)" />
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;">
+        <button type="button" class="chip" onclick="applyPin('1111')">Host (1111)</button>
+        <button type="button" class="chip" onclick="applyPin('2222')">Cashier (2222)</button>
+        <button type="button" class="chip" onclick="applyPin('9999')">Manager (9999)</button>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button class="btn btn-soft btn-sm" onclick="closeModal('pinModal')">Cancel</button>
+        <button class="btn btn-primary btn-sm" onclick="applyPin(document.getElementById('pinEntry').value)">Unlock</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="resetModal" class="modal-bg" onclick="if(event.target===this) closeModal('resetModal')">
+    <div class="modal" style="max-width:420px;">
+      <h3 style="color:var(--deep-teal);margin-bottom:6px;">↺ Reset Veranda 42 Demo?</h3>
+      <p style="font-size:13px;color:var(--muted);margin-bottom:16px;">Restores all 14 tables (T1–T5, B1–B4, P1–P5), 5-loop AI agent drafts, Quarantine queue, and CRM records.</p>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button class="btn btn-soft btn-sm" onclick="closeModal('resetModal')">Cancel</button>
+        <button class="btn btn-danger btn-sm" onclick="resetDemoState()">Reset Demo</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="missedCallModal" class="modal-bg" onclick="if(event.target===this) closeModal('missedCallModal')">
+    <div class="modal">
+      <h3 style="color:var(--deep-teal);margin-bottom:6px;">📞 Simulate / Log Missed Call (Loop 2)</h3>
+      <p style="font-size:12.5px;color:var(--muted);margin-bottom:10px;">Cross-references the Guest CRM to recognize returning VIPs and drafts a DNC-safe WhatsApp callback.</p>
+      <div class="field"><label for="simMcPhone">Caller Phone (+65)</label><input id="simMcPhone" class="input" value="+6596441209" placeholder="+65 9xxx xxxx" /></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
+        <button type="button" class="chip" onclick="document.getElementById('simMcPhone').value='+6596441209'">Dr. Kavitha Nair (VIP)</button>
+        <button type="button" class="chip" onclick="document.getElementById('simMcPhone').value='+6582217760'">Kenneth &amp; Grace</button>
+        <button type="button" class="chip" onclick="document.getElementById('simMcPhone').value='+6598112233'">Unknown Caller</button>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button class="btn btn-soft btn-sm" onclick="closeModal('missedCallModal')">Cancel</button>
+        <button class="btn btn-amber btn-sm" onclick="triggerMissedCall()">Queue Callback →</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="briefingModal" class="modal-bg" onclick="if(event.target===this) closeModal('briefingModal')">
+    <div class="modal" style="max-width:580px;">
+      <div style="background:var(--deep-teal);color:#FFFFFF;padding:15px 17px;border-radius:12px;margin-bottom:12px;">
+        <div style="font-size:11px;font-weight:800;letter-spacing:0.1em;text-transform:uppercase;color:var(--amber);">Loop 5 · Daily 9:00 PM SGT Executive Briefing</div>
+        <h3 id="briefTitle" style="color:#FFFFFF;margin:4px 0 0;">Veranda 42 Bistro &amp; Bar</h3>
+      </div>
+      <div id="briefBody"></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+        <button class="btn btn-primary btn-sm" onclick="queueBriefingToFeed()">Queue to Agent Feed</button>
+        <button class="btn btn-outline btn-sm" onclick="copyBriefingModalText()">Copy Briefing</button>
+        <button class="btn btn-soft btn-sm" onclick="closeModal('briefingModal')">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="tableModal" class="modal-bg" onclick="if(event.target===this) closeModal('tableModal')">
+    <div class="modal">
+      <h3 id="tmTitle" style="color:var(--deep-teal);margin-bottom:10px;">Table</h3>
+      <div id="tmBody"></div>
+    </div>
+  </div>
+
+  <div id="toastWrap" class="toast-wrap"></div>
+
+  <script>
+    /* ==================== HELPERS & CONSTANTS ==================== */
+    const STORAGE_KEY = "tabledesk_ai_definitive_v2";
+    const NRIC_RE = /\b[STFGM][\s\-]?\d{7}[\s\-]?[A-Z]\b/i;
+    const APPS_SCRIPT_RE = /^https:\/\/script\.google(usercontent)?\.com\/(a\/[^/\s]+\/)?macros\/[^\s]+$/;
+
+    const esc = s => String(s ?? "").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+    const normSg = p => {
+      const d = String(p || "").replace(/[^\d+]/g, "");
+      if (!d) return "";
+      if (/^\+65[3689]\d{7}$/.test(d)) return d;
+      if (/^65[3689]\d{7}$/.test(d)) return "+" + d;
+      if (/^[3689]\d{7}$/.test(d)) return "+65" + d;
+      return d;
+    };
+    const parseTime24 = raw => {
+      if (!raw) return "19:30";
+      const m = String(raw).trim().toLowerCase().match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/);
+      if (!m) return "19:30";
+      let h = parseInt(m[1], 10);
+      const min = m[2] || "00";
+      if (m[3] === "pm" && h < 12) h += 12;
+      if (m[3] === "am" && h === 12) h = 0;
+      if (h > 23) h = 19;
+      return String(h).padStart(2, "0") + ":" + min;
+    };
+    const todaySg = () => {
+      try { return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Singapore" }).format(new Date()); }
+      catch { return new Date().toISOString().split("T")[0]; }
+    };
+    const nowSg = () => {
+      try { return new Date().toLocaleTimeString("en-SG", { timeZone: "Asia/Singapore", hour12: true }); }
+      catch { return new Date().toLocaleTimeString(); }
+    };
+    const genIngestKey = () => {
+      const chars = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+      const arr = new Uint8Array(24);
+      if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(arr);
+      else for (let i = 0; i < arr.length; i++) arr[i] = Math.floor(Math.random() * 256);
+      let k = "td-sync-";
+      for (let i = 0; i < arr.length; i++) k += chars[arr[i] % chars.length];
+      return k;
+    };
+    const slugify = n => String(n || "veranda42").toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 24) || "veranda42";
+
+    /* ==================== SEED STATE (MODEL + FULL 5-LOOP DATA) ==================== */
+    function seedState() {
+      const d = todaySg();
+      return {
+        offline: false,
+        showZones: true,
+        stampMode: false,
+        role: "Host",
+        rolePin: "1111",
+        ownerEmail: "",
+        agentFilter: "PENDING",
+        recoveredRevenue: 540,
+        shawlOpen: 12,
+        shawlIssued: 2,
+        config: {
+          slug: "veranda42",
+          restaurantName: "Veranda 42 Bistro & Bar",
+          address: "42 Joo Chiat Place, Singapore 427766",
+          hours: "Tue–Sun 11:30–14:30 & 17:30–22:30 (Closed Mon)",
+          maxPartyAuto: 8,
+          seatsCap: 58,
+          lapsedDays: 45,
+          reviewLink: "https://g.page/r/veranda42-sg/review",
+          geminiModel: "gemini-3.5-flash-lite",
+          ingestKey: "td-sync-42joochiat-v42-9x7m2k8p4",
+          sheetWebAppUrl: ""
+        },
+        tables: [
+          { id:"T1", basePax:2, pax:2, x:20,  y:20,  zone:"A", status:"available", guest:"", elapsed:0, mergedWith:"", mergedParent:"" },
+          { id:"T2", basePax:2, pax:2, x:140, y:20,  zone:"A", status:"seated",    guest:"Jonathan Ong (2p)", elapsed:48, mergedWith:"", mergedParent:"" },
+          { id:"T3", basePax:4, pax:4, x:260, y:20,  zone:"A", status:"available", guest:"", elapsed:0, mergedWith:"", mergedParent:"" },
+          { id:"T4", basePax:4, pax:4, x:380, y:20,  zone:"A", status:"seated",    guest:"Dr. Kavitha (4p)", elapsed:82, mergedWith:"", mergedParent:"" },
+          { id:"T5", basePax:6, pax:6, x:500, y:20,  zone:"A", status:"available", guest:"", elapsed:0, mergedWith:"", mergedParent:"" },
+          { id:"B1", basePax:4, pax:4, x:20,  y:140, zone:"B", status:"available", guest:"", elapsed:0, mergedWith:"", mergedParent:"" },
+          { id:"B2", basePax:4, pax:4, x:140, y:140, zone:"B", status:"available", guest:"", elapsed:0, mergedWith:"", mergedParent:"" },
+          { id:"B3", basePax:6, pax:6, x:260, y:140, zone:"B", status:"available", guest:"", elapsed:0, mergedWith:"", mergedParent:"" },
+          { id:"B4", basePax:6, pax:6, x:380, y:140, zone:"B", status:"available", guest:"", elapsed:0, mergedWith:"", mergedParent:"" },
+          { id:"P1", basePax:2, pax:2, x:20,  y:260, zone:"C", status:"available", guest:"", elapsed:0, mergedWith:"", mergedParent:"" },
+          { id:"P2", basePax:2, pax:2, x:140, y:260, zone:"C", status:"available", guest:"", elapsed:0, mergedWith:"", mergedParent:"" },
+          { id:"P3", basePax:4, pax:4, x:260, y:260, zone:"C", status:"available", guest:"", elapsed:0, mergedWith:"", mergedParent:"" },
+          { id:"P4", basePax:4, pax:4, x:380, y:260, zone:"C", status:"available", guest:"", elapsed:0, mergedWith:"", mergedParent:"" },
+          { id:"P5", basePax:8, pax:8, x:500, y:260, zone:"C", status:"available", guest:"", elapsed:0, mergedWith:"", mergedParent:"" }
+        ],
+        bookings: [
+          { id:"b1", guest:"Jonathan Ong", phone:"+6591823341", email:"jonathan@example.sg", pax:2, time:"18:30", source:"Chope", tags:["Anniversary"], notes:"Complimentary dessert", status:"seated", optIn:false },
+          { id:"b2", guest:"Dr. Kavitha Nair", phone:"+6596441209", email:"kavitha@example.sg", pax:4, time:"19:00", source:"Oddle", tags:["VIP","Shellfish Allergy"], notes:"Strict shellfish allergy", status:"seated", optIn:false },
+          { id:"b3", guest:"Kenneth & Grace", phone:"+6582217760", email:"kenneth@example.sg", pax:6, time:"19:15", source:"Direct ($0)", tags:["Birthday Cake"], notes:"Cake in chiller, high chair", status:"confirmed", optIn:true },
+          { id:"b4", guest:"Melissa Teo", phone:"+6593385512", email:"melissa@example.sg", pax:4, time:"19:30", source:"WhatsApp", tags:["CTA 15%"], notes:"Corporate discount, booth", status:"confirmed", optIn:false }
+        ],
+        walkins: [
+          { id:"w1", guest:"Wei Ming Tan", phone:"+6591124455", pax:3, wait:15 }
+        ],
+        customers: [
+          { id:"C-1001", name:"Jonathan Ong", phone:"+6591823341", email:"jonathan@example.sg", visits:3, noShows:0, firstVisit:"2026-08-12", lastVisit:d, lastSource:"Chope", optIn:false, optInAt:"", tags:["Anniversary"], notes:"Complimentary dessert" },
+          { id:"C-1002", name:"Dr. Kavitha Nair", phone:"+6596441209", email:"kavitha@example.sg", visits:6, noShows:0, firstVisit:"2026-05-03", lastVisit:d, lastSource:"Oddle", optIn:false, optInAt:"", tags:["VIP","Shellfish Allergy"], notes:"Strict shellfish allergy" },
+          { id:"C-1003", name:"Kenneth & Grace", phone:"+6582217760", email:"kenneth@example.sg", visits:4, noShows:0, firstVisit:"2026-06-18", lastVisit:"2026-10-20", lastSource:"Direct ($0)", optIn:true, optInAt:"2026-10-20", tags:["Birthday Cake"], notes:"Cake in chiller, high chair" },
+          { id:"C-1004", name:"Melissa Teo", phone:"+6593385512", email:"melissa@example.sg", visits:2, noShows:0, firstVisit:"2026-09-10", lastVisit:d, lastSource:"WhatsApp", optIn:false, optInAt:"", tags:["CTA 15%"], notes:"Corporate discount, booth" },
+          { id:"C-1005", name:"Aaron Lim", phone:"+6594458821", email:"aaron@example.sg", visits:5, noShows:0, firstVisit:"2026-04-02", lastVisit:"2026-10-15", lastSource:"Direct ($0)", optIn:true, optInAt:"2026-10-15", tags:["Wine Lover"], notes:"Prefers patio seating" }
+        ],
+        agentActions: [
+          { id:"a1", loop:"Loop 1 · Quarantine Recovery", type:"quarantine", title:"Recovered Booking: Daniel Tan (5p)", phone:"+6597771234", optIn:false, confidence:91, dncBadge:"Transactional DNC-Safe", dncClass:"teal", parsedBooking:{ guest:"Daniel Tan", phone:"+6597771234", pax:5, time:"20:15", source:"Chope (AI Recovered)", tags:["Recovered"], notes:"Recovered from shifted Chope layout" }, draft:"Hi Daniel, your table for 5 at Veranda 42 at 20:15 is confirmed! Reply if any changes.", status:"PENDING" },
+          { id:"a2", loop:"Loop 2 · Missed-Call Callback", type:"missed", title:"Missed Call: Dr. Kavitha Nair (VIP)", phone:"+6596441209", optIn:false, confidence:97, dncBadge:"Transactional DNC-Safe", dncClass:"teal", draft:"Hi Dr. Kavitha, sorry we missed your call at Veranda 42! Book at $0: https://tabledesk-58a36.web.app/?book=veranda42", status:"PENDING" },
+          { id:"a3", loop:"Loop 3 · Post-Dining Thank-You", type:"thankyou", title:"Thank-You: Jonathan Ong", phone:"+6591823341", optIn:false, confidence:95, dncBadge:"Transactional DNC-Safe", dncClass:"teal", draft:"Hi Jonathan, thank you for celebrating your anniversary with us at Veranda 42 tonight! Review: https://g.page/r/veranda42-sg/review", status:"PENDING" },
+          { id:"a4", loop:"Loop 4 · 45-Day Win-Back", type:"winback", title:"Opt-In Regular: Kenneth & Grace", phone:"+6582217760", optIn:true, confidence:94, dncBadge:"Opt-In Verified", dncClass:"green", draft:"Hi Kenneth & Grace, we'd love to hold your favorite booth at Veranda 42 this week!", status:"PENDING" },
+          { id:"a5", loop:"Loop 5 · 9:00 PM Briefing", type:"briefing", title:"Daily Manager Briefing Ready", phone:"", optIn:false, confidence:100, dncBadge:"Internal Ops", dncClass:"purple", draft:"Veranda 42: 4 bookings (16 covers), 1 walk-in, 2 pending callbacks, 0 no-shows, S$540 est. recovered revenue.", status:"PENDING" }
+        ],
+        quarantine: [
+          { id:"q1", sender:"bookings@chope.co", raw:"Diner: Sarah Lim | 4 pax | 20:00 | +6594448812 | Window seat" }
+        ],
+        cashierAlerts: [
+          { id:"ca1", text:"CTA 15% Discount — Melissa Teo (4p @ 19:30)" }
+        ],
+        checklist: [
+          { id:"c1", text:"Verify Chope/Oddle/Quandoo pacing (58-seat cap)", done:true },
+          { id:"c2", text:"Confirm chiller birthday cake for Kenneth & Grace (19:15)", done:true },
+          { id:"c3", text:"Alert kitchen pass: Dr. Kavitha strict shellfish allergy (T4)", done:false },
+          { id:"c4", text:"Sign off shift handover & review 9 PM briefing", done:false }
+        ],
+        auditLogs: [
+          { ts:nowSg(), actor:"System", model:"local-agent", decision:"READY", msg:"Loaded Veranda 42 Bistro & Bar (14 tables T1–P5 / 58 seats, 9-tab CRM)." }
+        ],
+        seedDate: d
+      };
+    }
+
+    let state = (() => {
+      try {
+        const p = JSON.parse(localStorage.getItem(STORAGE_KEY));
+        if (p && Array.isArray(p.tables)) {
+          p.tables = p.tables.map(t => ({ basePax: t.basePax || t.pax || 4, mergedWith: t.mergedWith || "", mergedParent: t.mergedParent || "", ...t }));
+          if (!Array.isArray(p.customers)) p.customers = seedState().customers;
+          if (!Array.isArray(p.cashierAlerts)) p.cashierAlerts = [];
+          if (!Array.isArray(p.checklist)) p.checklist = seedState().checklist;
+          if (!Array.isArray(p.quarantine)) p.quarantine = [];
+          return p;
+        }
+      } catch {}
+      return seedState();
+    })();
+
+    let activeView = "landing";
+    let pendingCopilotAction = null;
+    let chatOpen = false;
+    const chatLogs = { sales: [], diner: [], host: [] };
+
+    function save() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {} }
+    function audit(msg, actor = state.role || "Host", model = "local-agent", decision = "LOGGED") {
+      state.auditLogs.unshift({ ts: nowSg(), actor, model, decision, msg });
+      if (state.auditLogs.length > 80) state.auditLogs.pop();
+      save();
+    }
+    function toast(msg, type = "") {
+      const el = document.createElement("div");
+      el.className = "toast " + type; el.textContent = msg;
+      document.getElementById("toastWrap").appendChild(el);
+      setTimeout(() => el.remove(), 3500);
+    }
+    function openModal(id) { document.getElementById(id)?.classList.add("open"); }
+    function closeModal(id) { document.getElementById(id)?.classList.remove("open"); }
+    function copyText(text, msg) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => toast(msg, "green")).catch(() => fallbackCopy(text, msg));
+      } else fallbackCopy(text, msg);
+    }
+    function fallbackCopy(text, msg) {
+      try {
+        const ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+        document.body.appendChild(ta); ta.select(); document.execCommand("copy"); document.body.removeChild(ta);
+        toast(msg, "green");
+      } catch { toast("Copy failed.", "red"); }
+    }
+    function mirrorExec(payload) {
+      const url = (state.config.sheetWebAppUrl || "").trim();
+      if (!url || !APPS_SCRIPT_RE.test(url) || state.offline) return;
+      try {
+        fetch(url, { method:"POST", mode:"no-cors", headers:{"Content-Type":"text/plain;charset=utf-8"}, body: JSON.stringify({ ...payload, ingestKey: state.config.ingestKey }) }).catch(() => {});
+      } catch {}
+    }
+    function upsertCustomer({ name, phone, email, source, tags, notes, optIn }) {
+      const p = normSg(phone);
+      const d = todaySg();
+      const c = p ? state.customers.find(x => normSg(x.phone) === p) : null;
+      if (c) {
+        c.visits += 1; c.lastVisit = d; c.lastSource = source || c.lastSource;
+        if (email) c.email = email;
+        if (optIn) { c.optIn = true; c.optInAt = d; }
+        c.tags = Array.from(new Set([...(c.tags || []), ...(tags || [])]));
+        if (notes) c.notes = notes;
+      } else {
+        state.customers.unshift({
+          id: "C-" + Date.now().toString().slice(-5),
+          name: name || "Guest", phone: p, email: email || "", visits: 1, noShows: 0,
+          firstVisit: d, lastVisit: d, lastSource: source || "Direct ($0)",
+          optIn: Boolean(optIn), optInAt: optIn ? d : "",
+          tags: tags || [], notes: notes || ""
+        });
+      }
+    }
+
+    /* Zero-API text parser shared across Smart Paste & Quarantine Queue */
+    function parseFreeTextBooking(raw, fallbackSource = "Smart Paste") {
+      const txt = String(raw || "");
+      const pax = Math.min(Math.max(parseInt((txt.match(/(\d{1,2})\s*(?:pax|guests?|people|covers?)/i) || [])[1] || "2", 10), 1), 20);
+      const time = parseTime24((txt.match(/(\d{1,2}:\d{2}\s*(?:am|pm)?|\d{1,2}\s*(?:am|pm))/i) || [])[1] || "19:30");
+      const phone = normSg((txt.match(/(\+65[\s\-]?\d{4}[\s\-]?\d{4}|\b[3689]\d{3}[\s\-]?\d{4}\b)/) || [])[1] || "");
+      const nameM = txt.match(/(?:guest\s*name|diner|name|booking)\s*[:\-]\s*([A-Za-z .'-]{2,40})/i);
+      const guest = nameM ? nameM[1].trim() : "Channel Guest";
+      const tags = [];
+      if (/\bvip\b/i.test(txt)) tags.push("VIP");
+      if (/allerg|nut|shellfish|gluten|halal/i.test(txt)) tags.push("Allergy");
+      if (/birthday|cake|anniversary/i.test(txt)) tags.push("Occasion");
+      if (/window|booth|patio/i.test(txt)) tags.push("Seating");
+      return { guest, phone, email:"", pax, time, source: fallbackSource, tags, notes: txt.slice(0, 140), status:"confirmed", optIn:false };
+    }
+
+    /* ==================== URL CLEANUP & VIEW ROUTING ==================== */
+    function syncUrl(view) {
+      if (location.protocol !== "http:" && location.protocol !== "https:") return;
+      try {
+        const u = new URL(location.href);
+        if (view === "booking") u.searchParams.set("book", state.config.slug || "veranda42");
+        else u.searchParams.delete("book");
+        if (u.search !== location.search) history.replaceState({}, "", u.pathname + u.search + u.hash);
+      } catch {}
+    }
+    function setAuthTab(t) {
+      document.getElementById("tabCreate").classList.toggle("active", t === "create");
+      document.getElementById("tabSignin").classList.toggle("active", t === "signin");
+      document.getElementById("panelCreate").classList.toggle("hidden", t !== "create");
+      document.getElementById("panelSignin").classList.toggle("hidden", t !== "signin");
+    }
+    function focusAuth(t) { setAuthTab(t); document.getElementById("authCard").scrollIntoView({ behavior:"smooth" }); }
+    function createOutletAndOpen(e) {
+      e.preventDefault();
+      const name = document.getElementById("regName").value.trim();
+      const email = document.getElementById("regEmail").value.trim();
+      if (!name || !email) return;
+      state.config.restaurantName = name;
+      state.config.slug = slugify(name);
+      state.config.ingestKey = genIngestKey();
+      state.ownerEmail = email;
+      state.role = "Manager"; state.rolePin = "9999";
+      audit(`Created outlet workspace: ${name} (${email})`, "Owner", "auth-spark", "CREATED");
+      launchDemoHost();
+      toast(`Created ${name} — signed in as Manager (9999)!`, "green");
+    }
+    function ownerSignIn(e) {
+      e.preventDefault();
+      const email = document.getElementById("loginEmail").value.trim();
+      state.ownerEmail = email;
+      state.role = "Manager"; state.rolePin = "9999";
+      audit(`Owner signed in: ${email}`, "Owner", "auth-spark", "SIGNED_IN");
+      launchDemoHost();
+      toast(`Welcome back, ${email}!`, "green");
+    }
+    function googleSignInDemo() {
+      state.role = "Manager"; state.rolePin = "9999";
+      audit("Signed in via Google Popup demo flow (COOP header configured).", "Owner", "auth-spark", "SIGNED_IN");
+      launchDemoHost();
+      toast("Entered Manager OS (Google Popup active on tabledesk-58a36.web.app).", "green");
+    }
+    function launchDemoHost() {
+      activeView = "os"; syncUrl("os");
+      document.getElementById("landingView").classList.add("hidden");
+      document.getElementById("bookingView").classList.add("hidden");
+      document.getElementById("hostOsView").classList.remove("hidden");
+      renderOs(); syncChatLock(); window.scrollTo({ top:0, behavior:"smooth" });
+    }
+    function exitToLanding() {
+      activeView = "landing"; syncUrl("landing");
+      document.getElementById("hostOsView").classList.add("hidden");
+      document.getElementById("bookingView").classList.add("hidden");
+      document.getElementById("landingView").classList.remove("hidden");
+      syncChatLock(); window.scrollTo({ top:0, behavior:"smooth" });
+    }
+    function openMigrationModal() { openModal("migrationModal"); }
+    function runMigrationPreview() {
+      closeModal("migrationModal");
+      const imported = [
+        { id:"qm1"+Date.now(), guest:"Rachel Lim", phone:"+6591234411", email:"", pax:4, time:"19:30", source:"Quandoo", tags:["Anniversary"], notes:"Migrated from Quandoo", status:"confirmed", optIn:false },
+        { id:"qm2"+Date.now(), guest:"Daniel Tan", phone:"+6597771234", email:"", pax:2, time:"20:15", source:"Quandoo", tags:["Shellfish Allergy"], notes:"Migrated from Quandoo", status:"confirmed", optIn:false }
+      ];
+      imported.forEach(r => { state.bookings.unshift(r); upsertCustomer({ name:r.guest, phone:r.phone, source:r.source, tags:r.tags, notes:r.notes, optIn:false }); });
+      audit("1-click migrated 2 Quandoo bookings (31 Dec 2026 shutdown).", "Owner", "csv-migrator", "MIGRATED");
+      launchDemoHost(); toast("Migrated 2 Quandoo bookings to OS & CRM!", "green");
+    }
+
+    /* ==================== VIEW-LOCKED FLOATING CHATBOT (NO MODE SWITCHER) ==================== */
+    function currentChatMode() { return activeView === "booking" ? "diner" : activeView === "os" ? "host" : "sales"; }
+    function chatMeta(mode) {
+      return {
+        sales: { title:"TableDesk Sales AI", sub:"Locked · Sales Mode", fab:"TableDesk AI", greet:"Ask about S$79/mo pricing, Quandoo 31 Dec 2026 migration, Chope/Oddle sync, offline iPad mode, or PDPA compliance.", chips:["S$79/mo pricing?","Quandoo migration?","Offline mode?","PDPA compliant?"] },
+        diner: { title:"Diner Concierge", sub:"Locked · Direct Booking", fab:"Booking Help", greet:`Welcome to ${state.config.restaurantName}! Ask hours, parking, allergies, or say "4 pax at 7:30 PM, nut allergy" to pre-fill the form.`, chips:["4 pax at 7:30 PM","Opening hours?","Cake policy?","Parking?"] },
+        host:  { title:"Host Copilot", sub:"Locked · Offline Ready", fab:"Host Copilot", greet:"Ask 'Open tables for 6', 'Seat Kenneth at B3', 'Bump T2 +15m', 'Merge B1 and B2', 'Clear T1', 'Log missed call 96441209', 'VIPs tonight', or 'Overdue tables'.", chips:["Open tables for 6","Seat Kenneth at B3","Bump T2 +15m","VIPs tonight","Overdue tables","Pending AI drafts?"] }
+      }[mode];
+    }
+    function syncChatLock() {
+      const mode = currentChatMode(), meta = chatMeta(mode);
+      document.getElementById("tdChatTitle").textContent = meta.title;
+      document.getElementById("tdChatLockSub").textContent = meta.sub;
+      document.getElementById("tdChatFabLabel").textContent = meta.fab;
+      const log = document.getElementById("tdChatLog"); log.innerHTML = "";
+      if (!chatLogs[mode].length) chatLogs[mode].push({ who:"bot", text: meta.greet });
+      chatLogs[mode].forEach(m => {
+        if (m.card) { log.appendChild(m.card); return; }
+        const d = document.createElement("div"); d.className = "td-bubble " + m.who; d.textContent = m.text; log.appendChild(d);
+      });
+      log.scrollTop = log.scrollHeight;
+      const chips = document.getElementById("tdChatChips"); chips.innerHTML = "";
+      meta.chips.forEach(c => { const b = document.createElement("button"); b.type = "button"; b.className = "td-chip"; b.textContent = c; b.onclick = () => handleChat(c); chips.appendChild(b); });
+    }
+    function clearChatMode() { chatLogs[currentChatMode()] = []; syncChatLock(); }
+    function toggleChat(force) {
+      chatOpen = typeof force === "boolean" ? force : !chatOpen;
+      document.getElementById("tdChatDrawer").classList.toggle("open", chatOpen);
+      if (chatOpen) { syncChatLock(); setTimeout(() => document.getElementById("tdChatInput")?.focus(), 60); }
+    }
+    function pushChatActionCard(mode, title, detail, buttons) {
+      const card = document.createElement("div");
+      card.className = "td-action-card";
+      card.innerHTML = `<strong style="font-size:12.5px;color:var(--deep-teal);">${esc(title)}</strong><div style="font-size:11.5px;color:var(--muted);">${esc(detail)}</div>`;
+      const row = document.createElement("div"); row.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;";
+      buttons.forEach(b => {
+        const btn = document.createElement("button"); btn.type = "button"; btn.className = "btn btn-xs " + (b.cls || "btn-primary"); btn.textContent = b.label;
+        btn.onclick = () => b.onClick(card);
+        row.appendChild(btn);
+      });
+      card.appendChild(row);
+      chatLogs[mode].push({ card });
+      syncChatLock();
+    }
+    async function handleChat(text) {
+      const mode = currentChatMode();
+      const q = String(text || "").trim(); if (!q) return;
+      chatLogs[mode].push({ who:"usr", text: q });
+      if (NRIC_RE.test(q) || /\bnric\b|\bfin\b/i.test(q)) {
+        chatLogs[mode].push({ who:"danger", text:"🛡️ PDPA guard: never enter NRIC/FIN numbers." });
+        audit("Blocked NRIC/FIN input in chatbot.", mode, "guardrail", "BLOCKED_NRIC");
+        syncChatLock(); return;
+      }
+      const s = q.toLowerCase();
+      let reply = "";
+
+      if (mode === "sales") {
+        if (s.includes("quandoo") || s.includes("migrat")) {
+          pushChatActionCard(mode, "Quandoo 31 Dec 2026 Migration", "1-click CSV import with zero NRIC fields & $0 direct booking link.", [
+            { label:"Open Migration Modal", cls:"btn-amber", onClick: () => { openMigrationModal(); toggleChat(false); } }
+          ]); return;
+        }
+        reply = s.includes("price") || s.includes("79") || s.includes("cost") ? "💰 S$79/outlet/month flat, 14-day free trial, S$0 setup, 0% direct booking commission (+ optional S$3–5 per host-verified AI-recovered table)."
+          : s.includes("offline") ? "📶 100% offline-first! Local caching + auth-safe SW keep seating, timers & walk-ins working if Wi-Fi drops."
+          : s.includes("pdpa") || s.includes("dnc") ? "🛡️ Singapore PDPA & DNC ready: zero NRIC/FIN, unticked default marketing opt-in, human-in-the-loop WhatsApp approvals, Section 26 disclosed."
+          : s.includes("chope") || s.includes("oddle") ? "🔗 Unifies Chope, Oddle, Quandoo CSV/emails, TableCheck & SevenRooms onto one 2D floor plan & 9-tab Google Sheet with Quarantine drift recovery."
+          : "";
+      } else if (mode === "diner") {
+        const pm = s.match(/(\d{1,2})\s*(?:pax|people|guests?)/) || s.match(/(?:for|of)\s*(\d{1,2})\b/);
+        if (pm) {
+          const p = Math.min(Math.max(Number(pm[1]), 1), 20);
+          const tm = s.match(/(\d{1,2}:\d{2}\s*(?:am|pm)?|\d{1,2}\s*(?:am|pm))/i);
+          const timeStr = tm ? parseTime24(tm[1]) : "19:30";
+          const hasNote = /allerg|nut|shellfish|cake|birthday|vegan|halal/i.test(q);
+          document.getElementById("bkPax").value = String(p);
+          document.getElementById("bkTime").value = timeStr;
+          if (hasNote) document.getElementById("bkNotes").value = q;
+          reply = `✅ Pre-filled ${p} guests at ${timeStr}${hasNote ? " with your note" : ""} in the booking form!`;
+        } else if (s.includes("hour") || s.includes("open")) reply = `🕒 Open ${state.config.hours} at ${state.config.restaurantName}.`;
+        else if (s.includes("cake") || s.includes("allerg")) reply = "🎂 Birthday cakes welcome ($0 cakeage, chiller storage). Note allergies in your booking form!";
+        else if (s.includes("park") || s.includes("address") || s.includes("where")) reply = `📍 ${state.config.address}. Street & public carpark lots nearby.`;
+      } else {
+        const fitM = s.match(/(?:fits?|for)\s*(\d{1,2})\b/);
+        const seatM = q.match(/seat\s+(.+?)\s+at\s+([A-Z0-9]+)/i);
+        const bumpM = q.match(/bump\s+([A-Z0-9]+)(?:\s*\+?(\d+))?/i);
+        const mergeM = q.match(/merge\s+([A-Z0-9]+)\s+(?:and|&|\+)\s+([A-Z0-9]+)/i);
+        const clearM = q.match(/clear\s+([A-Z0-9]+)/i);
+        const mcM = q.match(/(?:missed\s*call|call)\s+(\+?65)?\s*([3689]\d{3}\s*\d{4})/i);
+
+        if (fitM && (s.includes("table") || s.includes("open") || s.includes("fit"))) {
+          const need = Number(fitM[1]);
+          const open = state.tables.filter(t => t.status === "available" && t.pax >= need);
+          reply = open.length ? "✅ Open tables: " + open.map(t => `${t.id} (${t.pax}p · Sec ${t.zone})`).join(", ") : `⚠️ No single free table fits ${need}p. Try "Merge B1 and B2".`;
+        } else if (s.includes("vip") || s.includes("allerg")) {
+          reply = state.bookings.filter(b => b.tags.length).map(b => `• ${b.time} ${b.guest} (${b.pax}p): ${b.tags.join(", ")}`).join("\n") || "No VIP/allergy flags.";
+        } else if (s.includes("overdue")) {
+          const late = state.tables.filter(t => t.status === "seated" && t.elapsed >= 75);
+          reply = late.length ? late.map(t => `⏱️ ${t.id}: ${t.guest} (${t.elapsed}m)`).join("\n") : "✅ All seated tables < 75m.";
+        } else if (s.includes("pending") || s.includes("draft")) {
+          const p = state.agentActions.filter(a => a.status === "PENDING").length;
+          pushChatActionCard(mode, `${p} pending AI draft(s)`, "Waiting for 1-tap approval in Agent Feed.", [
+            { label:"Open Agent Feed", cls:"btn-primary", onClick: () => { switchOsTab("agent"); toggleChat(false); } }
+          ]); return;
+        } else if (seatM) {
+          const tid = seatM[2].toUpperCase(), tbl = state.tables.find(t => t.id === tid);
+          if (!tbl || tbl.status === "merged_into") reply = `${tid} not found or merged into another table.`;
+          else {
+            const bk = state.bookings.find(b => b.guest.toLowerCase().includes(seatM[1].trim().toLowerCase()));
+            const label = bk ? `${bk.guest} (${bk.pax}p)` : `${seatM[1].trim()} (${tbl.pax}p)`;
+            pushChatActionCard(mode, `Seat ${label} at ${tid}?`, `Sec ${tbl.zone} · ${tbl.pax}p`, [
+              { label:"Confirm & Seat", cls:"btn-primary", onClick: card => { tbl.status="seated"; tbl.guest=label; tbl.elapsed=1; if(bk) bk.status="seated"; audit(`Chatbot seated ${label} at ${tid}.`); renderOs(); card.classList.add("done"); card.innerHTML=`<strong>✅ Seated ${esc(label)} at ${esc(tid)}</strong>`; } },
+              { label:"Cancel", cls:"btn-outline", onClick: card => card.remove() }
+            ]); return;
+          }
+        } else if (bumpM) {
+          const tid = bumpM[1].toUpperCase(), mins = Number(bumpM[2] || 15), tbl = state.tables.find(t => t.id === tid);
+          if (!tbl) reply = `${tid} not found.`;
+          else { pushChatActionCard(mode, `Bump ${tid} +${mins}m?`, `${tbl.elapsed}m → ${tbl.elapsed+mins}m`, [{ label:`Confirm +${mins}m`, cls:"btn-amber", onClick: card => { tbl.elapsed+=mins; audit(`Bumped ${tid} +${mins}m.`); renderOs(); card.classList.add("done"); card.innerHTML=`<strong>✅ ${esc(tid)} now ${tbl.elapsed}m</strong>`; } }]); return; }
+        } else if (mergeM) {
+          const a = mergeM[1].toUpperCase(), b = mergeM[2].toUpperCase();
+          pushChatActionCard(mode, `Merge ${a} + ${b}?`, "Combines seats and locks secondary table as Linked.", [{ label:"Confirm Merge", cls:"btn-purple", onClick: card => { const r = mergeTables(a, b); if(!r.ok){ toast(r.reason,"red"); return; } audit(`Merged ${a}+${b}.`); renderOs(); card.classList.add("done"); card.innerHTML=`<strong>✅ Merged ${esc(a)}+${esc(b)} (${r.primary.pax}p)</strong>`; } }]); return;
+        } else if (clearM) {
+          const tid = clearM[1].toUpperCase();
+          pushChatActionCard(mode, `Clear ${tid}?`, "Resets to Available (and unmerges if linked).", [{ label:"Confirm Clear", cls:"btn-danger", onClick: card => { tblAct(tid,"clear"); card.classList.add("done"); card.innerHTML=`<strong>✅ Cleared ${esc(tid)}</strong>`; } }]); return;
+        } else if (mcM) {
+          const phone = normSg((mcM[1] || "") + mcM[2]);
+          pushChatActionCard(mode, `Log missed call ${phone}?`, "Queues DNC-safe callback in Agent Feed.", [{ label:"Queue Callback", cls:"btn-amber", onClick: card => { document.getElementById("simMcPhone").value = phone; triggerMissedCall(); card.classList.add("done"); card.innerHTML=`<strong>✅ Logged ${esc(phone)}</strong>`; } }]); return;
+        }
+      }
+
+      // Optional Tier-2 Apps Script escalation (PDPA-scrubbed)
+      if (!reply && APPS_SCRIPT_RE.test(state.config.sheetWebAppUrl || "") && !state.offline) {
+        try {
+          const scrubbed = q.replace(NRIC_RE,"[ID]").replace(/(\+?65[\s\-]?)?[3689]\d{3}[\s\-]?\d{4}/g,"[PHONE]").replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g,"[EMAIL]");
+          const r = await fetch(state.config.sheetWebAppUrl, { method:"POST", redirect:"follow", headers:{"Content-Type":"text/plain;charset=utf-8"}, body: JSON.stringify({ type:"chat", mode, message: scrubbed }) });
+          reply = (await r.json()).reply || "";
+        } catch {}
+      }
+
+      const defaults = {
+        sales:"Offline-first 2D floor plan + 5-loop AI agent + 14-column Google Sheets CRM export (S$79/mo flat).",
+        diner:`We're open ${state.config.hours} at ${state.config.restaurantName}. Say "4 pax at 7:30 PM" to pre-fill!`,
+        host:"Try 'Open tables for 6', 'Seat Kenneth at B3', 'Bump T2 +15m', 'Merge B1 and B2', 'VIPs tonight', or 'Overdue tables'."
+      };
+      chatLogs[mode].push({ who:"bot", text: reply || defaults[mode] });
+      syncChatLock();
+    }
+    function sendChat(e) { e.preventDefault(); const inp = document.getElementById("tdChatInput"); const v = inp.value; inp.value = ""; handleChat(v); setTimeout(() => document.getElementById("tdChatInput")?.focus(), 40); }
+
+    /* ==================== HOST ACTION COPILOT BAR ==================== */
+    function quickCopilot(cmd) { document.getElementById("copilotInput").value = cmd; runCopilotBar(); }
+    function runCopilotBar() {
+      const raw = document.getElementById("copilotInput").value.trim(); if (!raw) return;
+      const cBox = document.getElementById("copilotConfirmBox"), rBox = document.getElementById("copilotReplyBox");
+      cBox.classList.add("hidden"); rBox.classList.add("hidden"); rBox.className = "copilot-reply"; pendingCopilotAction = null;
+      if (NRIC_RE.test(raw) || /\bnric\b|\bfin\b/i.test(raw)) {
+        rBox.className = "copilot-reply danger"; rBox.textContent = "🛡️ PDPA BLOCKED: Never enter NRIC/FIN numbers."; rBox.classList.remove("hidden");
+        audit("Blocked NRIC/FIN in Host Copilot bar.", state.role, "guardrail", "BLOCKED_NRIC"); return;
+      }
+      const s = raw.toLowerCase();
+      const findM = s.match(/find\s+table\s+for\s+(\d{1,2})|fits?\s+(\d{1,2})/);
+      if (findM) {
+        const need = Number(findM[1] || findM[2]);
+        const open = state.tables.filter(t => t.status === "available" && t.pax >= need);
+        rBox.textContent = open.length ? `✅ Open tables fitting ${need}+ pax: ${open.map(t => `${t.id} (${t.pax}p · Sec ${t.zone})`).join(", ")}.` : `⚠️ No single free table fits ${need}p. Try "Merge B1 and B2".`;
+        rBox.classList.remove("hidden"); return;
+      }
+      if (s.includes("vip") || s.includes("allerg")) {
+        rBox.textContent = state.bookings.filter(b => b.tags.length || /allerg|cake|vip/i.test(b.notes)).map(b => `• ${b.time} ${b.guest} (${b.pax}p): ${b.tags.join(", ")} ${b.notes ? "— "+b.notes : ""}`).join("\n") || "No VIP/allergy flags.";
+        rBox.classList.remove("hidden"); return;
+      }
+      if (s.includes("overdue")) {
+        const late = state.tables.filter(t => t.status === "seated" && t.elapsed >= 75);
+        rBox.textContent = late.length ? "⏱️ Tables ≥75m:\n" + late.map(t => `• ${t.id}: ${t.guest} (${t.elapsed}m)`).join("\n") : "✅ All seated tables < 75m.";
+        rBox.classList.remove("hidden"); return;
+      }
+      const seatM = raw.match(/seat\s+(.+?)\s+at\s+([A-Z0-9]+)/i);
+      if (seatM) {
+        const tid = seatM[2].toUpperCase(), tbl = state.tables.find(t => t.id === tid);
+        if (!tbl || tbl.status === "merged_into") { rBox.textContent = `${tid} unavailable or merged.`; rBox.classList.remove("hidden"); return; }
+        const bk = state.bookings.find(b => b.guest.toLowerCase().includes(seatM[1].trim().toLowerCase()));
+        return showCopilotConfirm(`Seat ${bk ? `${bk.guest} (${bk.pax}p)` : seatM[1].trim()} at ${tid}?`, { tool:"seat", tid, label: bk ? `${bk.guest} (${bk.pax}p)` : `${seatM[1].trim()} (${tbl.pax}p)`, bookingId: bk?.id || null });
+      }
+      const bumpM = raw.match(/bump\s+([A-Z0-9]+)(?:\s*\+?(\d+))?/i);
+      if (bumpM) return showCopilotConfirm(`Bump ${bumpM[1].toUpperCase()} by +${Number(bumpM[2]||15)}m?`, { tool:"bump", tid: bumpM[1].toUpperCase(), mins: Number(bumpM[2]||15) });
+      const mergeM = raw.match(/merge\s+([A-Z0-9]+)\s+(?:and|&|\+)\s+([A-Z0-9]+)/i);
+      if (mergeM) return showCopilotConfirm(`Merge ${mergeM[1].toUpperCase()} and ${mergeM[2].toUpperCase()}?`, { tool:"merge", a: mergeM[1].toUpperCase(), b: mergeM[2].toUpperCase() });
+      const mcM = raw.match(/(?:missed\s*call|call)\s+(\+?65)?\s*([3689]\d{3}\s*\d{4})/i);
+      if (mcM) return showCopilotConfirm(`Log missed call ${normSg((mcM[1]||"")+mcM[2])}?`, { tool:"mc", phone: normSg((mcM[1]||"")+mcM[2]) });
+      rBox.textContent = "Try: 'Find table for 6', 'Seat Kenneth at B3', 'Bump T2 +15m', 'Merge B1 and B2', 'Log missed call 96441209', 'VIPs & allergies', or 'Overdue tables'.";
+      rBox.classList.remove("hidden");
+    }
+    function showCopilotConfirm(msg, act) {
+      pendingCopilotAction = act;
+      const box = document.getElementById("copilotConfirmBox"); box.className = "copilot-confirm";
+      box.innerHTML = `<span style="font-size:13px;font-weight:700;color:#78350F;">⚡ Confirm: ${esc(msg)}</span><div style="display:flex;gap:6px;"><button class="btn btn-primary btn-xs" onclick="execCopilot()">Confirm &amp; Execute</button><button class="btn btn-outline btn-xs" onclick="pendingCopilotAction=null;document.getElementById('copilotConfirmBox').classList.add('hidden')">Cancel</button></div>`;
+    }
+    function execCopilot() {
+      const a = pendingCopilotAction; pendingCopilotAction = null;
+      document.getElementById("copilotConfirmBox").classList.add("hidden");
+      document.getElementById("copilotInput").value = "";
+      if (!a) return;
+      if (a.tool === "seat") {
+        const t = state.tables.find(x => x.id === a.tid);
+        if (t && t.status !== "merged_into") { t.status="seated"; t.guest=a.label; t.elapsed=1; if(a.bookingId){ const b=state.bookings.find(x=>x.id===a.bookingId); if(b) b.status="seated"; } audit(`Copilot seated ${a.label} at ${a.tid}.`); toast(`Seated ${a.label} at ${a.tid}!`,"green"); }
+      } else if (a.tool === "bump") {
+        const t = state.tables.find(x => x.id === a.tid);
+        if (t) { t.elapsed += a.mins; audit(`Bumped ${a.tid} +${a.mins}m.`); toast(`${a.tid} timer is now ${t.elapsed}m.`,"green"); }
+      } else if (a.tool === "merge") {
+        const r = mergeTables(a.a, a.b); if (!r.ok) { toast(r.reason,"red"); return; }
+        audit(`Merged ${a.a}+${a.b} (${r.primary.pax}p).`); toast(`Merged ${a.a}+${a.b} (${r.primary.pax}p)!`,"green");
+      } else if (a.tool === "mc") {
+        document.getElementById("simMcPhone").value = a.phone; triggerMissedCall(); return;
+      }
+      renderOs();
+    }
+
+    /* ==================== HOST-STAND OS: FLOOR, MERGE/SPLIT & STAMP ==================== */
+    function switchOsTab(tab) {
+      ["floor","agent","ops"].forEach(t => {
+        document.getElementById("osPanel-" + t).classList.toggle("active", t === tab);
+        document.getElementById("osTab-" + t).classList.toggle("active", t === tab);
+      });
+      renderOs();
+    }
+    function setQueueTab(tab) {
+      ["bookings","walkins","paste","csv"].forEach(t => {
+        document.getElementById("qPanel-" + t).classList.toggle("hidden", t !== tab);
+        document.getElementById("qTab-" + t).classList.toggle("active", t === tab);
+      });
+    }
+    function toggleOffline() { state.offline = !state.offline; save(); renderOs(); toast(state.offline ? "Offline mode ON (cached locally)." : "Back Online — live sync active."); }
+    function toggleZones() { state.showZones = !state.showZones; save(); renderFloor(); }
+    function toggleStampMode() {
+      state.stampMode = !state.stampMode;
+      document.getElementById("stampPaxSel").classList.toggle("hidden", !state.stampMode);
+      renderOs();
+      if (state.stampMode) toast("Tap empty grid space to stamp a new table.");
+    }
+    function nextTableId() {
+      let max = 0;
+      state.tables.forEach(t => { const m = String(t.id).match(/(\d+)$/); if (m) max = Math.max(max, parseInt(m[1], 10)); });
+      return "T" + (max + 1);
+    }
+    function mergeTables(aId, bId) {
+      const a = state.tables.find(x => x.id === aId), b = state.tables.find(x => x.id === bId);
+      if (!a || !b || a.id === b.id) return { ok:false, reason:"Select two distinct tables." };
+      if (a.status !== "available" || b.status !== "available") return { ok:false, reason:`Both ${a.id} and ${b.id} must be available.` };
+      if (a.mergedWith || b.mergedWith || a.mergedParent || b.mergedParent) return { ok:false, reason:"One of those tables is already merged." };
+      a.basePax = a.basePax || a.pax; b.basePax = b.basePax || b.pax;
+      a.mergedWith = b.id; a.pax = a.basePax + b.basePax;
+      b.status = "merged_into"; b.mergedParent = a.id; b.guest = `Merged → ${a.id}`; b.elapsed = 0;
+      return { ok:true, primary:a, secondary:b };
+    }
+    function splitTable(t) {
+      if (!t || !t.mergedWith) return;
+      const c = state.tables.find(x => x.id === t.mergedWith);
+      if (c) { c.status="available"; c.mergedParent=""; c.guest=""; c.elapsed=0; c.pax=c.basePax||c.pax; }
+      t.pax = t.basePax || t.pax; t.mergedWith = "";
+    }
+    function renderOs() {
+      document.getElementById("osVenuePill").textContent = state.config.restaurantName;
+      document.getElementById("floorHeading").textContent = `${state.config.restaurantName} — 2D Floor Plan`;
+      const activeTables = state.tables.filter(t => t.status !== "merged_into");
+      const seated = activeTables.filter(t => t.status === "seated").length;
+      const covers = state.bookings.reduce((s, b) => s + Number(b.pax || 0), 0);
+      const pending = state.agentActions.filter(a => a.status === "PENDING").length;
+
+      document.getElementById("floorStats").textContent = `${seated}/${activeTables.length} Seated · ${state.config.seatsCap} Seats`;
+      document.getElementById("osAgentCount").textContent = pending;
+      document.getElementById("kpiCovers").textContent = `${covers} / ${state.config.seatsCap}`;
+      document.getElementById("kpiSeated").textContent = `${seated} / ${activeTables.length}`;
+      document.getElementById("kpiPending").textContent = pending;
+      document.getElementById("kpiRevenue").textContent = `S$${state.recoveredRevenue}`;
+
+      const nb = document.getElementById("netBtn");
+      nb.className = "pill-btn " + (state.offline ? "offline" : "online");
+      nb.textContent = state.offline ? "🟠 Offline" : "🟢 Online";
+      document.getElementById("pinRolePill").textContent = `🔐 ${state.role} (${state.rolePin})`;
+      document.getElementById("zonesBtn").textContent = `Zones: ${state.showZones ? "ON" : "OFF"}`;
+      const sb = document.getElementById("stampBtn");
+      sb.textContent = `Tap-to-Stamp: ${state.stampMode ? "ON" : "OFF"}`;
+      sb.className = state.stampMode ? "btn btn-amber btn-sm" : "btn btn-outline btn-sm";
+      document.getElementById("floorCanvas").classList.toggle("stamp-active", state.stampMode);
+
+      const qb = document.getElementById("setupQBadge");
+      qb.textContent = state.quarantine.length; qb.classList.toggle("hidden", state.quarantine.length === 0);
+
+      renderFloor(); renderBookings(); renderWalkins(); renderAgentFeed(); renderOps();
+    }
+    function renderFloor() {
+      const c = document.getElementById("floorCanvas"); c.innerHTML = "";
+      const colors = { A:"#0D9488", B:"#D97706", C:"#6D28D9" };
+      const counts = { A:0, B:0, C:0 };
+      state.tables.forEach(t => {
+        if (t.status === "seated") counts[t.zone] = (counts[t.zone] || 0) + 1;
+        const el = document.createElement("div");
+        let cls = "tbl-node";
+        if (t.status === "merged_into") cls += " merged-child";
+        else if (t.status === "seated") cls += t.elapsed >= 90 ? " over" : t.elapsed >= 75 ? " warn" : " seated";
+        if (t.mergedWith) cls += " merged";
+        el.className = cls; el.style.left = t.x + "px"; el.style.top = t.y + "px";
+        if (state.showZones) el.style.borderTop = `5px solid ${colors[t.zone] || "#0D9488"}`;
+        el.innerHTML = `<div class="tbl-top"><span>${esc(t.id)}${t.mergedWith ? "+"+esc(t.mergedWith) : ""}</span><span>${t.pax}p</span></div><div class="tbl-guest">${esc(t.guest || (t.status==="merged_into" ? "Linked" : "Available"))}</div><div class="tbl-foot"><span>Sec ${esc(t.zone)}</span><span>${t.status==="seated" ? t.elapsed+"m" : t.status==="merged_into" ? "Linked" : "Free"}</span></div>`;
+        let sx = 0, sy = 0, ox = t.x, oy = t.y, moved = false;
+        el.addEventListener("pointerdown", ev => {
+          ev.stopPropagation(); sx = ev.clientX; sy = ev.clientY; ox = t.x; oy = t.y; moved = false;
+          el.setPointerCapture(ev.pointerId); el.classList.add("dragging");
+          const move = m => {
+            if (Math.hypot(m.clientX - sx, m.clientY - sy) > 5) moved = true;
+            if (!moved) return;
+            t.x = Math.max(0, Math.round((ox + m.clientX - sx) / 20) * 20);
+            t.y = Math.max(0, Math.round((oy + m.clientY - sy) / 20) * 20);
+            el.style.left = t.x + "px"; el.style.top = t.y + "px";
+          };
+          const up = () => {
+            el.classList.remove("dragging");
+            el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up);
+            if (moved) save(); else openTableModal(t.id);
+          };
+          el.addEventListener("pointermove", move); el.addEventListener("pointerup", up);
+        });
+        c.appendChild(el);
+      });
+      c.onclick = ev => {
+        if (!state.stampMode || ev.target !== c) return;
+        const r = c.getBoundingClientRect();
+        const id = nextTableId();
+        const pax = Number(document.getElementById("stampPaxSel").value || 4);
+        state.tables.push({ id, basePax:pax, pax, x:Math.max(0,Math.round((ev.clientX-r.left-50)/20)*20), y:Math.max(0,Math.round((ev.clientY-r.top-39)/20)*20), zone:"A", status:"available", guest:"", elapsed:0, mergedWith:"", mergedParent:"" });
+        audit(`Stamped ${id} (${pax}p).`); renderOs(); toast(`Stamped ${id} (${pax}p)!`, "green");
+      };
+      const names = { A:"Sec A (Maya · Main)", B:"Sec B (Marcus · Booths)", C:"Sec C (Priya · Patio)" };
+      const nextZ = Object.entries(counts).sort((a, b) => a[1] - b[1])[0][0];
+      document.getElementById("zoneBalancerText").textContent = `Next Zone Up: ${names[nextZ]}`;
+    }
+    function openTableModal(id) {
+      const t = state.tables.find(x => x.id === id); if (!t) return;
+      if (t.status === "merged_into" && t.mergedParent) return openTableModal(t.mergedParent);
+      const other = state.tables.find(x => x.id !== t.id && x.status === "available" && !x.mergedWith && !x.mergedParent);
+      const nextBk = state.bookings.find(b => b.status === "confirmed");
+      document.getElementById("tmTitle").textContent = `${t.id}${t.mergedWith ? " + "+t.mergedWith : ""} (${t.pax}p · Sec ${t.zone})`;
+      document.getElementById("tmBody").innerHTML = `
+        <p style="font-size:13px;margin-bottom:12px;">${t.status === "seated" ? `Seated: <strong>${esc(t.guest)}</strong> (${t.elapsed}m)` : `Available${t.mergedWith ? ` (merged with ${esc(t.mergedWith)}, base ${t.basePax||t.pax}p)` : ""}`}</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          ${t.status === "seated"
+            ? `<button class="btn btn-amber btn-sm" onclick="tblAct('${esc(t.id)}','bump')">+15m</button><button class="btn btn-danger btn-sm" onclick="tblAct('${esc(t.id)}','clear')">Clear${t.mergedWith ? " &amp; Unmerge" : ""}</button>`
+            : `<button class="btn btn-primary btn-sm" onclick="tblAct('${esc(t.id)}','seat')">Seat Walk-In</button>
+               ${nextBk ? `<button class="btn btn-dark btn-sm" onclick="tblAct('${esc(t.id)}','autobk','${esc(nextBk.id)}')">Seat ${esc(nextBk.guest)}</button>` : ""}
+               ${t.mergedWith ? `<button class="btn btn-outline btn-sm" onclick="tblAct('${esc(t.id)}','split')">Split</button>` : other ? `<button class="btn btn-purple btn-sm" onclick="tblAct('${esc(t.id)}','merge','${esc(other.id)}')">Merge ${esc(other.id)}</button>` : ""}`
+          }
+          <button class="btn btn-danger btn-xs" style="margin-left:auto;" onclick="tblAct('${esc(t.id)}','delete')">Delete</button>
+          <button class="btn btn-outline btn-sm" onclick="closeModal('tableModal')">Close</button>
+        </div>`;
+      openModal("tableModal");
+    }
+    function tblAct(id, act, extra) {
+      const t = state.tables.find(x => x.id === id); if (!t) return;
+      if (act === "seat") { t.status="seated"; t.guest=`Walk-In (${t.pax}p)`; t.elapsed=1; audit(`Seated walk-in at ${id}.`); }
+      else if (act === "autobk") { const b = state.bookings.find(x => x.id === extra); if (b) { t.status="seated"; t.guest=`${b.guest} (${b.pax}p)`; t.elapsed=1; b.status="seated"; audit(`Seated ${b.guest} at ${id}.`); } }
+      else if (act === "bump") { t.elapsed += 15; audit(`Bumped ${id} +15m.`); }
+      else if (act === "clear") { t.status="available"; t.guest=""; t.elapsed=0; if (t.mergedWith) splitTable(t); audit(`Cleared ${id}.`); }
+      else if (act === "merge") { const r = mergeTables(id, extra); if (!r.ok) { toast(r.reason,"red"); return; } audit(`Merged ${id}+${extra} (${r.primary.pax}p).`); }
+      else if (act === "split") { splitTable(t); audit(`Split ${id}.`); }
+      else if (act === "delete") {
+        if (t.mergedWith) splitTable(t);
+        if (t.mergedParent) { const p = state.tables.find(x => x.id === t.mergedParent); if (p) splitTable(p); }
+        state.tables = state.tables.filter(x => x.id !== id); audit(`Deleted table ${id}.`);
+      }
+      closeModal("tableModal"); renderOs();
+    }
+
+    /* Bookings, Walk-Ins, Smart Paste, CSV */
+    function renderBookings() {
+      document.getElementById("bookingsList").innerHTML = state.bookings.map(b => `
+        <div class="list-item ${(b.tags || []).length ? "vip" : ""}">
+          <div style="display:flex;justify-content:space-between;font-weight:700;font-size:13px;"><span>${esc(b.guest)} (${b.pax}p)</span><span style="color:var(--teal);">${esc(b.time)}</span></div>
+          <div style="margin:4px 0;display:flex;gap:4px;flex-wrap:wrap;"><span class="tag">${esc(b.source)}</span>${(b.tags || []).map(x => `<span class="tag amber">${esc(x)}</span>`).join("")}</div>
+          ${b.notes ? `<div style="font-size:11.5px;color:var(--muted);margin-bottom:5px;">${esc(b.notes)}</div>` : ""}
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span style="font-size:11px;font-weight:800;color:${b.status==="seated" ? "var(--green)" : "var(--muted)"};">${esc(String(b.status).toUpperCase())}</span>
+            ${b.status !== "seated" ? `<button class="btn btn-primary btn-xs" onclick="seatBooking('${esc(b.id)}')">Auto-Seat</button>` : ""}
+          </div>
+        </div>`).join("");
+    }
+    function seatBooking(id) {
+      const b = state.bookings.find(x => x.id === id); if (!b) return;
+      const free = state.tables.find(t => t.status === "available" && t.pax >= b.pax) || state.tables.find(t => t.status === "available");
+      if (!free) { toast("No free table.", "red"); return; }
+      free.status="seated"; free.guest=`${b.guest} (${b.pax}p)`; free.elapsed=1; b.status="seated";
+      audit(`Seated ${b.guest} at ${free.id}.`); renderOs(); toast(`Seated ${b.guest} at ${free.id}!`, "green");
+    }
+    function quickAddBooking() {
+      const g = document.getElementById("qGuest").value.trim(); if (!g) return;
+      const pax = Math.min(Math.max(parseInt(document.getElementById("qPax").value, 10) || 2, 1), 20);
+      const rec = { id:"b"+Date.now(), guest:g, phone:"", email:"", pax, time:"19:45", source:"Quick-Add", tags:[], notes:"", status:"confirmed", optIn:false };
+      state.bookings.unshift(rec); mirrorExec({ type:"booking", ...rec }); audit(`Quick-added ${g} (${pax}p).`);
+      document.getElementById("qGuest").value = ""; renderOs(); toast(`Added ${g} (${pax}p).`, "green");
+    }
+    function renderWalkins() {
+      document.getElementById("walkinsList").innerHTML = state.walkins.length ? state.walkins.map(w => {
+        const wa = `https://wa.me/${String(w.phone||"").replace(/[^\d]/g,"")}?text=${encodeURIComponent(`Hi ${w.guest}, your table for ${w.pax} at ${state.config.restaurantName} is ready!`)}`;
+        return `<div class="list-item"><div style="display:flex;justify-content:space-between;font-weight:700;font-size:13px;"><span>${esc(w.guest)} (${w.pax}p)</span><span style="color:var(--amber-dark);">~${w.wait}m wait</span></div><div style="display:flex;gap:6px;margin-top:7px;"><a class="btn btn-soft btn-xs" style="flex:1;" href="${wa}" target="_blank" rel="noopener">WA Ready ↗</a><button class="btn btn-primary btn-xs" style="flex:1;" onclick="seatWl('${esc(w.id)}')">Seat Now</button></div></div>`;
+      }).join("") : `<p style="font-size:12px;color:var(--muted);text-align:center;padding:16px 0;">No walk-ins queued.</p>`;
+    }
+    function addWalkin() {
+      const g = document.getElementById("wlGuest").value.trim(); if (!g) return;
+      state.walkins.push({ id:"w"+Date.now(), guest:g, phone:normSg(document.getElementById("wlPhone").value), pax:Math.min(Math.max(parseInt(document.getElementById("wlPax").value,10)||2,1),20), wait:15 });
+      document.getElementById("wlGuest").value=""; document.getElementById("wlPhone").value=""; audit(`Queued walk-in ${g}.`); renderOs();
+    }
+    function seatWl(id) {
+      const w = state.walkins.find(x => x.id === id); if (!w) return;
+      const free = state.tables.find(t => t.status === "available" && t.pax >= w.pax) || state.tables.find(t => t.status === "available");
+      if (!free) { toast("No free table.", "red"); return; }
+      free.status="seated"; free.guest=`${w.guest} (${w.pax}p)`; free.elapsed=1; state.walkins = state.walkins.filter(x => x.id !== id);
+      audit(`Seated walk-in ${w.guest} at ${free.id}.`); renderOs(); toast(`Seated ${w.guest} at ${free.id}!`, "green");
+    }
+    function smartPasteBooking() {
+      const txt = document.getElementById("pasteBox").value.trim(); if (!txt) return;
+      if (NRIC_RE.test(txt)) { toast("PDPA Blocked: Remove NRIC/FIN first.", "red"); return; }
+      const rec = { id:"b"+Date.now(), ...parseFreeTextBooking(txt, "Smart Paste") };
+      state.bookings.unshift(rec); upsertCustomer({ name:rec.guest, phone:rec.phone, source:rec.source, tags:rec.tags, notes:rec.notes, optIn:false });
+      mirrorExec({ type:"booking", ...rec }); document.getElementById("pasteBox").value = ""; setQueueTab("bookings");
+      audit(`Smart-Pasted ${rec.guest} (${rec.pax}p @ ${rec.time}).`); renderOs(); toast(`Extracted ${rec.guest} (${rec.pax}p)!`, "green");
+    }
+    function handleCsvFile(e) {
+      const f = e.target.files?.[0]; if (!f) return;
+      const r = new FileReader(); r.onload = () => { document.getElementById("csvBox").value = String(r.result || ""); }; r.readAsText(f);
+    }
+    function loadQuandooSample() {
+      document.getElementById("csvBox").value = "Guest,Phone,Pax,Time,Source,Notes\nRachel Lim,+6591234411,4,19:30,Quandoo,Anniversary\nDaniel Tan,+6597771234,2,20:15,Quandoo,Shellfish allergy";
+    }
+    function importCsv() {
+      const lines = document.getElementById("csvBox").value.trim().split(/\r?\n/).filter(Boolean);
+      let count = 0;
+      lines.forEach((l, i) => {
+        if (NRIC_RE.test(l)) return;
+        const cols = l.split(",").map(c => c.trim().replace(/^"|"$/g, ""));
+        if (i === 0 && /guest|name/i.test(cols[0])) return;
+        if (!cols[0]) return;
+        const notes = cols[5] || "";
+        const tags = [];
+        if (/\bvip\b/i.test(notes)) tags.push("VIP");
+        if (/allerg|nut|shellfish/i.test(notes)) tags.push("Allergy");
+        if (/cake|birthday|anniversary/i.test(notes)) tags.push("Occasion");
+        const rec = { id:"c"+Date.now()+i, guest:cols[0], phone:normSg(cols[1]), email:"", pax:Math.min(Math.max(parseInt(cols[2],10)||2,1),20), time:parseTime24(cols[3]||"19:30"), source:cols[4]||"CSV", tags, notes, status:"confirmed", optIn:false };
+        state.bookings.unshift(rec);
+        upsertCustomer({ name:rec.guest, phone:rec.phone, source:rec.source, tags, notes, optIn:false });
+        count++;
+      });
+      document.getElementById("csvBox").value = ""; setQueueTab("bookings");
+      audit(`Imported ${count} CSV booking(s).`); renderOs(); toast(`Imported ${count} CSV bookings!`, "green");
+    }
+
+    /* ==================== 5-LOOP AGENT FEED ==================== */
+    function setAgentFilter(f) {
+      state.agentFilter = f;
+      ["PENDING","APPROVED","DISMISSED","ALL"].forEach(k => document.getElementById("flt-"+k)?.classList.toggle("active", k === f));
+      renderAgentFeed();
+    }
+    function renderAgentFeed() {
+      const list = state.agentActions.filter(a => state.agentFilter === "ALL" || a.status === state.agentFilter);
+      const grid = document.getElementById("agentFeedGrid");
+      if (!list.length) {
+        grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:28px;color:var(--muted);font-size:13px;">No AI actions in this filter. Trigger a loop above!</div>`;
+        return;
+      }
+      grid.innerHTML = list.map(a => {
+        const wa = a.phone ? `https://wa.me/${a.phone.replace(/[^\d]/g,"")}?text=${encodeURIComponent(a.draft)}` : "";
+        return `<div class="agent-card ${esc(a.type||"")} ${a.status==="APPROVED"?"done":a.status==="DISMISSED"?"dismissed":""}">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+            <span class="tag teal">${esc(a.loop)}</span>
+            <div style="display:flex;gap:4px;flex-wrap:wrap;">
+              ${a.confidence ? `<span class="tag">${a.confidence}%</span>` : ""}
+              ${a.dncBadge ? `<span class="tag ${esc(a.dncClass||"teal")}">${esc(a.dncBadge)}</span>` : ""}
+              <span class="tag ${a.status==="APPROVED"?"green":a.status==="DISMISSED"?"":"amber"}">${esc(a.status)}</span>
+            </div>
+          </div>
+          <strong style="color:var(--deep-teal);font-size:14px;">${esc(a.title)}</strong>
+          <textarea class="textarea" rows="3" onchange="editAgentDraft('${esc(a.id)}',this.value)">${esc(a.draft)}</textarea>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;">
+            ${a.type === "quarantine" && a.status === "PENDING" ? `<button class="btn btn-dark btn-xs" onclick="approveAgent('${esc(a.id)}', false)">Execute &amp; Book</button>` : ""}
+            ${wa ? `<a class="btn btn-primary btn-xs" href="${wa}" target="_blank" rel="noopener" onclick="approveAgent('${esc(a.id)}', true)">Approve &amp; Open WA ↗</a>` : `<button class="btn btn-primary btn-xs" onclick="approveAgent('${esc(a.id)}', false)">Approve</button>`}
+            ${a.status === "PENDING" ? `<button class="btn btn-outline btn-xs" onclick="dismissAgent('${esc(a.id)}')">Dismiss</button>` : ""}
+          </div>
+        </div>`;
+      }).join("");
+    }
+    function editAgentDraft(id, v) { const a = state.agentActions.find(x => x.id === id); if (a) { a.draft = v; save(); } }
+    function approveAgent(id, isWa) {
+      const a = state.agentActions.find(x => x.id === id); if (!a) return;
+      if (a.status === "PENDING") {
+        if (a.type === "quarantine" && a.parsedBooking) {
+          const pb = a.parsedBooking;
+          state.bookings.unshift({ id:"b"+Date.now(), ...pb, status:"confirmed", optIn:false });
+          upsertCustomer({ name:pb.guest, phone:pb.phone, source:pb.source, tags:pb.tags, notes:pb.notes, optIn:false });
+          state.recoveredRevenue += pb.pax * 45;
+        } else if (a.type === "missed" || a.type === "winback") {
+          state.recoveredRevenue += 160;
+        }
+      }
+      a.status = "APPROVED";
+      audit(`Approved ${a.loop}: ${a.title}`, "Agent", "human-in-the-loop", isWa ? "APPROVED_WA" : "EXECUTED");
+      renderOs(); toast("Action approved & logged!", "green");
+    }
+    function dismissAgent(id) {
+      const a = state.agentActions.find(x => x.id === id); if (!a) return;
+      a.status = "DISMISSED"; audit(`Dismissed ${a.title}`, "Agent", "human-in-the-loop", "DISMISSED"); renderOs();
+    }
+    function triggerMissedCall() {
+      const phone = normSg(document.getElementById("simMcPhone").value.trim());
+      if (!phone) { toast("Enter a valid +65 phone number.", "red"); return; }
+      closeModal("missedCallModal");
+      const known = state.customers.find(c => normSg(c.phone) === phone);
+      const label = known ? `${known.name} (VIP · ${known.visits}x)` : phone;
+      state.agentActions.unshift({
+        id:"mc"+Date.now(), loop:"Loop 2 · Missed-Call Callback", type:"missed",
+        title:`Missed Call: ${label}`, phone, optIn:false, confidence: known ? 97 : 93,
+        dncBadge:"Transactional DNC-Safe", dncClass:"teal", status:"PENDING",
+        draft:`${known ? `Hi ${known.name}` : "Hi there"}, sorry we missed your call at ${state.config.restaurantName}! Book at $0: https://tabledesk-58a36.web.app/?book=${state.config.slug}`
+      });
+      mirrorExec({ type:"missed_call", phone, source:"Host Quick Log" });
+      audit(`Logged missed call ${label} (${phone}).`, state.role, state.offline ? "zero-api-fallback" : state.config.geminiModel, "DRAFTED_WA");
+      renderOs(); switchOsTab("agent"); toast(`Queued WhatsApp callback for ${label}!`, "green");
+    }
+    function simulateBrokenChopeEmail() {
+      const raw = "Diner: Rachel Lim | 4 pax | 20:00 | +6591234411 | Nut allergy";
+      const parsed = parseFreeTextBooking(raw, "Chope (AI Recovered)");
+      state.quarantine.unshift({ id:"q"+Date.now(), sender:"bookings@chope.co", raw });
+      state.agentActions.unshift({
+        id:"qr"+Date.now(), loop:"Loop 1 · Quarantine Recovery", type:"quarantine",
+        title:`Recovered Booking: ${parsed.guest} (${parsed.pax}p)`, phone:parsed.phone, optIn:false, confidence:91,
+        dncBadge:"Transactional DNC-Safe", dncClass:"teal", parsedBooking:parsed, status:"PENDING",
+        draft:`Hi ${parsed.guest}, your table for ${parsed.pax} at ${state.config.restaurantName} at ${parsed.time} is confirmed! We noted your allergy.`
+      });
+      audit("Quarantined drifted Chope email & queued recovery card.", "Agent", state.offline ? "zero-api-fallback" : state.config.geminiModel, "PARSED_DRIFT");
+      renderOs(); toast("Drift email queued in Agent Feed & Setup → Quarantine!", "green");
+    }
+    function runWinBackScan() {
+      const cutoff = Date.now() - (Number(state.config.lapsedDays || 45) * 86400000);
+      let queued = 0, skipped = 0;
+      state.customers.forEach(c => {
+        const lastMs = new Date(c.lastVisit).getTime();
+        if (!c.optIn || Number(c.noShows || 0) > 0) { skipped++; return; }
+        if (lastMs && lastMs <= cutoff) {
+          const exists = state.agentActions.some(a => a.type === "winback" && a.phone === c.phone && a.status === "PENDING");
+          if (!exists) {
+            state.agentActions.unshift({
+              id:"wb"+Date.now()+queued, loop:`Loop 4 · ${state.config.lapsedDays}-Day Win-Back`, type:"winback",
+              title:`Opt-In Regular: ${c.name}`, phone:c.phone, optIn:true, confidence:94,
+              dncBadge:"Opt-In Verified", dncClass:"green", status:"PENDING",
+              draft:`Hi ${c.name}, we'd love to welcome you back to ${state.config.restaurantName}! Reply anytime to hold your favorite table.`
+            });
+            queued++;
+          }
+        }
+      });
+      audit(`Win-Back scan: ${queued} opt-in queued, ${skipped} non-opt-in/no-show skipped.`, "Agent", "local-agent", "GUARDRAIL_PASS");
+      renderOs(); toast(`Win-Back: ${queued} queued, ${skipped} DNC-skipped.`, "green");
+    }
+    function simulatePitchRush() {
+      document.getElementById("simMcPhone").value = "+6593385512";
+      triggerMissedCall();
+    }
+    function openBriefingModal() {
+      const covers = state.bookings.reduce((s, b) => s + Number(b.pax || 0), 0);
+      const seated = state.tables.filter(t => t.status === "seated").length;
+      const pending = state.agentActions.filter(a => a.status === "PENDING").length;
+      const bySrc = {};
+      state.bookings.forEach(b => { bySrc[b.source] = (bySrc[b.source] || 0) + Number(b.pax || 0); });
+      const mix = Object.entries(bySrc).map(([k, v]) => `${k}: ${v}p`).join(" · ");
+      document.getElementById("briefTitle").textContent = `${state.config.restaurantName} · ${todaySg()}`;
+      document.getElementById("briefBody").innerHTML = `
+        <p style="background:var(--mist);border-left:4px solid var(--teal);padding:12px;border-radius:8px;font-size:13px;margin-bottom:12px;">
+          <strong>Executive Summary:</strong> <strong>${state.bookings.length} reservations (${covers} covers)</strong>, <strong>${state.walkins.length} walk-ins</strong>, <strong>${pending} pending AI drafts</strong>, and <strong>S$${state.recoveredRevenue}</strong> est. recovered revenue.
+        </p>
+        <table class="data-table">
+          <tr><td><strong>Covers / Cap</strong></td><td style="text-align:right;">${covers} / ${state.config.seatsCap}</td></tr>
+          <tr><td><strong>Tables Seated</strong></td><td style="text-align:right;">${seated} / ${state.tables.filter(t => t.status !== "merged_into").length}</td></tr>
+          <tr><td><strong>Quarantine Pending</strong></td><td style="text-align:right;">${state.quarantine.length}</td></tr>
+          <tr><td><strong>Channel Mix</strong></td><td style="text-align:right;">${esc(mix || "None")}</td></tr>
+        </table>`;
+      openModal("briefingModal");
+    }
+    function queueBriefingToFeed() {
+      const covers = state.bookings.reduce((s, b) => s + Number(b.pax || 0), 0);
+      state.agentActions.unshift({
+        id:"br"+Date.now(), loop:"Loop 5 · 9:00 PM Briefing", type:"briefing",
+        title:`Closing Briefing (${covers} covers)`, phone:"", optIn:false, confidence:100,
+        dncBadge:"Internal Ops", dncClass:"purple", status:"PENDING",
+        draft:`${state.config.restaurantName}: ${state.bookings.length} bookings (${covers} covers), ${state.walkins.length} walk-ins, S$${state.recoveredRevenue} est. recovered.`
+      });
+      closeModal("briefingModal"); audit("Queued 9:00 PM briefing draft."); renderOs(); switchOsTab("agent"); toast("Briefing queued!", "green");
+    }
+    function copyBriefingModalText() {
+      const covers = state.bookings.reduce((s, b) => s + Number(b.pax || 0), 0);
+      copyText(`[TableDesk 9 PM Briefing] ${state.config.restaurantName} (${todaySg()}): ${state.bookings.length} bookings (${covers} covers), S$${state.recoveredRevenue} est. recovered.`, "9 PM Briefing copied!");
+    }
+
+    /* ==================== OPS, CRM, PIN ALERTS & 14-COL CSV ==================== */
+    function addCashierAlert(text) { state.cashierAlerts.unshift({ id:"ca"+Date.now(), text }); save(); renderOps(); toast("Cashier alert added (requires PIN 2222 or 9999)."); }
+    function approveCashierAlert(id) {
+      if (state.role === "Host") { toast("Host (1111) blocked! Switch to Cashier (2222) or Manager (9999).", "red"); openModal("pinModal"); return; }
+      const a = state.cashierAlerts.find(x => x.id === id);
+      state.cashierAlerts = state.cashierAlerts.filter(x => x.id !== id);
+      audit(`Approved cashier alert: ${a ? a.text : id}`, `${state.role} (${state.rolePin})`, "pin-governance", "APPROVED");
+      renderOps(); toast("Cashier alert approved!", "green");
+    }
+    function applyPin(pin) {
+      const p = String(pin || "").trim();
+      if (p === "1111") { state.role="Host"; state.rolePin="1111"; }
+      else if (p === "2222") { state.role="Cashier"; state.rolePin="2222"; }
+      else if (p === "9999") { state.role="Manager"; state.rolePin="9999"; }
+      else { toast("Invalid PIN. Use 1111, 2222, or 9999.", "red"); return; }
+      document.getElementById("pinEntry").value = ""; closeModal("pinModal");
+      audit(`Switched role to ${state.role} (${state.rolePin}).`, state.role, "pin-governance", "UNLOCKED");
+      renderOs(); if (document.getElementById("adminDrawer").classList.contains("open")) openAdminDrawer();
+      toast(`Unlocked ${state.role} (${state.rolePin}).`, "green");
+    }
+    function renderOps() {
+      const covers = state.bookings.reduce((s, b) => s + Number(b.pax || 0), 0);
+      const seated = state.tables.filter(t => t.status === "seated").length;
+      document.getElementById("cashierAlertsWrap").innerHTML = state.cashierAlerts.map(a => `
+        <div class="alert-banner"><span>🔔 PIN-LOCKED CASHIER ALERT: ${esc(a.text)}</span><button class="btn btn-amber btn-xs" onclick="approveCashierAlert('${esc(a.id)}')">Approve (${state.role==="Host" ? "Req 2222/9999" : state.role})</button></div>`).join("");
+      document.getElementById("handoverBox").innerHTML = `<strong>Venue:</strong> ${esc(state.config.restaurantName)}<br/><strong>Bookings:</strong> ${state.bookings.length} (${covers}/${state.config.seatsCap} covers) · <strong>Seated:</strong> ${seated}/${state.tables.filter(t=>t.status!=="merged_into").length}<br/><strong>Walk-Ins:</strong> ${state.walkins.length} · <strong>Quarantine:</strong> ${state.quarantine.length} · <strong>Role:</strong> ${esc(state.role)} (${esc(state.rolePin)})`;
+      document.getElementById("crmSummaryBadge").textContent = `${state.customers.length} Deduplicated Guests`;
+
+      const prep = state.bookings.filter(b => (b.tags||[]).some(t => /allerg|cake|birthday|vip|anniversary/i.test(t)) || /allerg|cake/i.test(b.notes||""));
+      document.getElementById("kitchenWatchlist").innerHTML = prep.length
+        ? prep.map(b => `<div class="list-item vip"><strong>${esc(b.guest)} (${b.pax}p · ${esc(b.time)})</strong><div style="font-size:12px;color:var(--muted);">${esc((b.tags||[]).join(", "))} — ${esc(b.notes)}</div></div>`).join("")
+        : `<p style="font-size:12px;color:var(--muted);">No dietary/cake items flagged.</p>`;
+
+      document.getElementById("crmBody").innerHTML = state.customers.map(c => {
+        const wa = c.phone ? `https://wa.me/${c.phone.replace(/[^\d]/g,"")}?text=${encodeURIComponent(`Hi ${c.name}, thank you for dining at ${state.config.restaurantName}!`)}` : "#";
+        return `<tr><td><strong>${esc(c.name)}</strong><div style="font-size:11px;color:var(--muted);">${esc(c.phone||"—")}</div></td><td><strong>${c.visits}x</strong> / ${c.noShows}</td><td><span class="tag">${esc(c.lastSource)}</span></td><td><span class="tag ${c.optIn?"green":""}">${c.optIn?"YES":"NO"}</span></td><td>${(c.tags||[]).map(t=>`<span class="tag amber">${esc(t)}</span>`).join(" ")}</td><td>${c.phone?`<a class="btn btn-soft btn-xs" href="${wa}" target="_blank" rel="noopener">WA ↗</a>`:"—"}</td></tr>`;
+      }).join("");
+
+      document.getElementById("auditList").innerHTML = state.auditLogs.map(a => `
+        <div style="font-size:12px;padding:7px 0;border-bottom:1px solid var(--mist);">
+          <span class="tag">${esc(a.ts)}</span> <span class="tag ${String(a.decision||"").includes("BLOCK")?"red":"purple"}">${esc(a.decision||"LOG")}</span>
+          <strong>${esc(a.actor)}:</strong> ${esc(a.msg)}
+        </div>`).join("");
+    }
+    function copyBriefing() { copyText(document.getElementById("handoverBox").innerText, "Shift summary copied!"); }
+    function exportSheetsCsv() {
+      const hdr = ["CustomerID","FullName","PhoneSG","Email","VisitCount","NoShowCount","FirstVisit","LastVisit","LastSource","MarketingOptIn","OptInUpdatedAt","Tags","DietaryNotes","ContactResourceName"];
+      const rows = state.customers.map(c => [c.id, c.name, c.phone, c.email||"", c.visits, c.noShows||0, c.firstVisit, c.lastVisit, c.lastSource, c.optIn?"YES":"NO", c.optInAt||"", (c.tags||[]).join("; "), c.notes||"", ""]);
+      const csv = [hdr.join(","), ...rows.map(r => r.map(v => `"${String(v).replace(/"/g,'""')}"`).join(","))].join("\n");
+      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type:"text/csv;charset=utf-8;" })); a.download = "tabledesk-customers-crm-14col.csv"; a.click();
+      audit(`Exported ${rows.length} CRM rows to 14-column CSV.`, state.role, "local-agent", "EXPORTED"); toast(`Exported ${rows.length} CRM rows!`, "green");
+    }
+
+    /* ==================== HIDDEN ADMIN / SETUP DRAWER ==================== */
+    function openAdminDrawer() {
+      document.getElementById("drawerRoleTag").textContent = `${state.role} (${state.rolePin})`;
+      document.getElementById("admName").value = state.config.restaurantName;
+      document.getElementById("admAddr").value = state.config.address;
+      document.getElementById("admHours").value = state.config.hours;
+      document.getElementById("admMaxPax").value = state.config.maxPartyAuto;
+      document.getElementById("admSeats").value = state.config.seatsCap;
+      document.getElementById("admLapsed").value = state.config.lapsedDays;
+      document.getElementById("admReview").value = state.config.reviewLink;
+      document.getElementById("admModel").value = state.config.geminiModel;
+      document.getElementById("admIngest").value = state.config.ingestKey;
+      document.getElementById("admWebApp").value = state.config.sheetWebAppUrl || "";
+      document.getElementById("drawerQCount").textContent = state.quarantine.length;
+      document.getElementById("shawlOpenVal").textContent = state.shawlOpen;
+      document.getElementById("shawlIssuedVal").textContent = state.shawlIssued;
+      document.getElementById("drawerQuarantine").innerHTML = state.quarantine.map(q => `
+        <div class="list-item"><div style="font-size:11px;color:var(--muted);">${esc(q.sender)}</div><div style="font-size:11.5px;font-family:monospace;margin:3px 0 6px;">${esc(q.raw)}</div><button class="btn btn-primary btn-xs" onclick="mapQuarantine('${esc(q.id)}')">Parse &amp; Map to Bookings</button></div>`).join("") || `<p style="font-size:12px;color:var(--muted);">Quarantine clear.</p>`;
+      document.getElementById("shiftChecklist").innerHTML = state.checklist.map(c => `
+        <label style="display:flex;align-items:center;gap:8px;font-size:12px;padding:6px 8px;background:var(--mist);border-radius:7px;cursor:pointer;"><input type="checkbox" ${c.done?"checked":""} onchange="toggleCheck('${esc(c.id)}')" /><span style="${c.done?"text-decoration:line-through;color:var(--muted);":""}">${esc(c.text)}</span></label>`).join("");
+      document.getElementById("adminDrawer").classList.add("open");
+    }
+    function closeAdminDrawer() { document.getElementById("adminDrawer").classList.remove("open"); }
+    function regenIngestKey() { state.config.ingestKey = genIngestKey(); document.getElementById("admIngest").value = state.config.ingestKey; audit("Rotated 24+ char ingestKey.", state.role, "local-agent", "ROTATED"); toast("Regenerated 24+ char ingestKey!", "green"); }
+    function saveAdminConfig() {
+      const url = document.getElementById("admWebApp").value.trim();
+      if (url && !APPS_SCRIPT_RE.test(url)) { toast("URL must be an Apps Script Web App URL (https://script.google.com/macros/...).", "red"); return; }
+      state.config.restaurantName = document.getElementById("admName").value.trim() || state.config.restaurantName;
+      state.config.address = document.getElementById("admAddr").value.trim() || state.config.address;
+      state.config.hours = document.getElementById("admHours").value.trim() || state.config.hours;
+      state.config.maxPartyAuto = Number(document.getElementById("admMaxPax").value || 8);
+      state.config.seatsCap = Number(document.getElementById("admSeats").value || 58);
+      state.config.lapsedDays = Number(document.getElementById("admLapsed").value || 45);
+      state.config.reviewLink = document.getElementById("admReview").value.trim();
+      state.config.geminiModel = document.getElementById("admModel").value.trim();
+      state.config.sheetWebAppUrl = url;
+      audit("Saved Agent_Config in Admin Drawer.", state.role, "local-agent", "SAVED"); renderOs(); toast("Saved Agent_Config!", "green");
+    }
+    function addQuarantineDrift() {
+      state.quarantine.unshift({ id:"q"+Date.now(), sender:"oddle.me", raw:"Booking: Marcus Chen | 2 pax | 20:30 | +6584459900 | VIP booth" });
+      save(); openAdminDrawer(); renderOs();
+    }
+    function mapQuarantine(id) {
+      const q = state.quarantine.find(x => x.id === id); if (!q) return;
+      const parsed = parseFreeTextBooking(q.raw, "Quarantine");
+      parsed.notes = q.raw;
+      state.bookings.unshift({ id:"b"+Date.now(), ...parsed });
+      upsertCustomer({ name:parsed.guest, phone:parsed.phone, source:"Quarantine", tags:parsed.tags, notes:parsed.notes, optIn:false });
+      state.recoveredRevenue += parsed.pax * 45;
+      state.quarantine = state.quarantine.filter(x => x.id !== id);
+      audit(`Mapped Quarantine item (${parsed.guest}, ${parsed.pax}p) to Bookings.`, state.role, "local-agent", "RECOVERED");
+      openAdminDrawer(); renderOs(); toast(`Mapped ${parsed.guest} (${parsed.pax}p) to Bookings!`, "green");
+    }
+    function adjustShawl(d) { state.shawlIssued = Math.max(0, state.shawlIssued + d); save(); openAdminDrawer(); }
+    function toggleCheck(id) { const c = state.checklist.find(x => x.id === id); if (c) { c.done = !c.done; save(); openAdminDrawer(); } }
+    function resetDemoState() { localStorage.removeItem(STORAGE_KEY); state = seedState(); closeModal("resetModal"); closeAdminDrawer(); renderOs(); toast("Demo reset to Veranda 42!"); }
+
+    /* Signature Pad */
+    const sigCanvas = document.getElementById("sigCanvas");
+    const sigCtx = sigCanvas?.getContext("2d");
+    let sigDraw = false;
+    const sigPt = e => { const r = sigCanvas.getBoundingClientRect(); return { x:(e.clientX-r.left)*(sigCanvas.width/r.width), y:(e.clientY-r.top)*(sigCanvas.height/r.height) }; };
+    if (sigCanvas && sigCtx) {
+      sigCanvas.addEventListener("pointerdown", e => { sigDraw=true; const p=sigPt(e); sigCtx.beginPath(); sigCtx.moveTo(p.x,p.y); });
+      sigCanvas.addEventListener("pointermove", e => { if(!sigDraw) return; const p=sigPt(e); sigCtx.lineWidth=2.2; sigCtx.strokeStyle="#0B3B3C"; sigCtx.lineTo(p.x,p.y); sigCtx.stroke(); });
+      window.addEventListener("pointerup", () => { sigDraw=false; });
+    }
+    function clearSigPad() { sigCtx?.clearRect(0, 0, sigCanvas.width, sigCanvas.height); }
+    function signOffShift() { audit(`Shift handover signed off by ${state.role} (${state.rolePin}).`, state.role, "local-agent", "SIGNED"); clearSigPad(); renderOps(); toast("Shift Handover signed & logged!", "green"); }
+
+    /* ==================== DIRECT BOOKING (?book=) ==================== */
+    function initInlineDinerChat() {
+      const log = document.getElementById("dinerInlineLog"); log.innerHTML = "";
+      const d = document.createElement("div"); d.className = "bk-msg bot";
+      d.textContent = `Welcome to ${state.config.restaurantName}! Say "4 pax at 7:30 PM, nut allergy" or ask about hours & cakes.`;
+      log.appendChild(d);
+    }
+    function sendDinerInline(preset) {
+      const inp = document.getElementById("dinerInlineInput");
+      const msg = (preset || inp.value).trim(); if (!msg) return;
+      if (!preset) inp.value = "";
+      const log = document.getElementById("dinerInlineLog");
+      const u = document.createElement("div"); u.className = "bk-msg usr"; u.textContent = msg; log.appendChild(u);
+      let reply = "";
+      if (NRIC_RE.test(msg) || /\bnric\b|\bfin\b/i.test(msg)) reply = "Please do not share NRIC/FIN numbers (Singapore PDPA).";
+      else {
+        const s = msg.toLowerCase();
+        const pm = s.match(/(\d{1,2})\s*(?:pax|people|guests?)/) || s.match(/(?:for|of)\s*(\d{1,2})\b/);
+        const tm = s.match(/(\d{1,2}:\d{2}\s*(?:am|pm)?|\d{1,2}\s*(?:am|pm))/i);
+        const hasNote = /allerg|nut|shellfish|cake|birthday|vegan|halal/i.test(s);
+        if (pm) {
+          const p = Math.min(Math.max(Number(pm[1]), 1), 20);
+          document.getElementById("bkPax").value = String(p);
+          if (tm) document.getElementById("bkTime").value = parseTime24(tm[1]);
+          if (hasNote) document.getElementById("bkNotes").value = msg;
+          reply = p > Number(state.config.maxPartyAuto || 8)
+            ? `Large party (${p}p > ${state.config.maxPartyAuto}) pre-filled — submit and our Manager will confirm via WhatsApp!`
+            : `Pre-filled ${p} guests${tm ? " at "+document.getElementById("bkTime").value : ""} on the right!`;
+        } else if (s.includes("hour") || s.includes("open")) reply = `Open ${state.config.hours}.`;
+        else if (hasNote) { document.getElementById("bkNotes").value = msg; reply = "Noted! Added to your booking notes so the kitchen pass is alerted."; }
+        else reply = `Tell me your party size & time (e.g. "4 pax at 7:30 PM") or complete the form.`;
+      }
+      const b = document.createElement("div"); b.className = "bk-msg bot"; b.textContent = reply; log.appendChild(b);
+      log.scrollTop = log.scrollHeight;
+    }
+    function openBookingView(name, showBack) {
+      activeView = "booking"; syncUrl("booking");
+      document.getElementById("landingView").classList.add("hidden");
+      document.getElementById("hostOsView").classList.add("hidden");
+      document.getElementById("bookingView").classList.remove("hidden");
+      document.getElementById("bkTitle").textContent = name || state.config.restaurantName;
+      document.getElementById("bkSlugTag").textContent = `/?book=${state.config.slug || "veranda42"}`;
+      document.getElementById("bkBackBtn").classList.toggle("hidden", !showBack);
+      initInlineDinerChat(); resetBookingForm(); syncChatLock(); window.scrollTo({ top:0, behavior:"smooth" });
+    }
+    function exitBookingPreview() { launchDemoHost(); }
+    function resetBookingForm() {
+      document.getElementById("bkForm").reset();
+      document.getElementById("bkDate").value = todaySg();
+      document.getElementById("bkTime").value = "19:30";
+      document.getElementById("bkOptIn").checked = false;
+      document.getElementById("bkDone").classList.add("hidden");
+      document.getElementById("bkForm").classList.remove("hidden");
+    }
+    function submitDirectBooking(e) {
+      e.preventDefault();
+      if (document.getElementById("bkHp").value.trim()) return;
+      const guest = document.getElementById("bkName").value.trim();
+      const phone = normSg(document.getElementById("bkPhone").value.trim());
+      const pax = Math.min(Math.max(parseInt(document.getElementById("bkPax").value, 10) || 2, 1), 20);
+      const date = document.getElementById("bkDate").value;
+      const time = document.getElementById("bkTime").value;
+      const notes = document.getElementById("bkNotes").value.trim();
+      const optIn = document.getElementById("bkOptIn").checked;
+      if (NRIC_RE.test(guest) || NRIC_RE.test(notes)) { toast("NRIC/FIN is not permitted (Singapore PDPA).", "red"); return; }
+      const code = "TD-" + Math.floor(1000 + Math.random() * 9000);
+      const needsMgr = pax > Number(state.config.maxPartyAuto || 8);
+      const tags = optIn ? ["Opt-In"] : [];
+      if (/allerg|nut|shellfish/i.test(notes)) tags.push("Allergy");
+      if (/birthday|cake|anniversary/i.test(notes)) tags.push("Occasion");
+      const rec = { id:"b"+Date.now(), guest, phone, email:"", pax, time, source:"Direct ($0)", tags, notes:`[${code}] ${notes}`.trim(), status: needsMgr ? "pending_manager" : "confirmed", optIn };
+      state.bookings.unshift(rec);
+      upsertCustomer({ name:guest, phone, source:"Direct ($0)", tags, notes, optIn });
+      state.agentActions.unshift({
+        id:"bk"+Date.now(), loop: needsMgr ? "Loop 1 · Manager Escalation" : "Loop 1 · Booking Confirmation", type:"booking",
+        title:`${needsMgr ? "Large Group" : "Direct Booking"}: ${guest} (${pax}p)`, phone, optIn, confidence:99,
+        dncBadge: optIn ? "Opt-In Verified" : "Transactional DNC-Safe", dncClass: optIn ? "green" : "teal", status:"PENDING",
+        draft:`Hi ${guest}, ${needsMgr ? "we're reviewing your large-group request" : "your table is confirmed"} for ${pax} at ${state.config.restaurantName} on ${date} at ${time} (Ref ${code})!`
+      });
+      mirrorExec({ type:"booking", id:code, date, ...rec });
+      audit(`Direct booking ${code}: ${guest} (${pax}p @ ${time}), OptIn=${optIn?"YES":"NO"}.`, "Diner", "direct-web", needsMgr?"ESCALATED":"CONFIRMED");
+      document.getElementById("bkForm").classList.add("hidden");
+      document.getElementById("bkDone").classList.remove("hidden");
+      document.getElementById("bkCode").textContent = code;
+      document.getElementById("bkSummary").textContent = `${guest} · ${pax} guests · ${date} ${time}`;
+      document.getElementById("bkWaLink").href = `https://wa.me/?text=${encodeURIComponent(`Booking ${code} for ${guest} (${pax}p) at ${state.config.restaurantName} on ${date} ${time}`)}`;
+      toast(`Booking ${code} saved to Floor, CRM & Agent Feed!`, "green");
+    }
+
+    /* ==================== BOOTSTRAP ==================== */
+    window.onload = function () {
+      const p = new URLSearchParams(location.search);
+      const bookSlug = p.get("book");
+      if (bookSlug) {
+        state.config.slug = bookSlug.toLowerCase().replace(/[^a-z0-9-]/g, "") || "veranda42";
+        openBookingView(p.get("name") || state.config.restaurantName, false);
+      } else {
+        exitToLanding();
+      }
+      if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
+        navigator.serviceWorker.register("sw.js").catch(() => {});
+      }
+    };
+  </script>
+</body>
+</html>

@@ -1,0 +1,1631 @@
+rules_version = '2';
+
+// ============================================================================
+// TableDesk AI — Cloud Firestore Security Rules (v7, Spark $0/month)
+// Project: tabledesk-58a36 | Database: (default) | Region: asia-southeast1
+//
+// WARNING: Prototype ruleset — review thoroughly and test against the
+// Firebase Local Emulator Suite before deploying to production.
+//
+// Key Security Invariants:
+// - Default deny at root (match /{document=**} { allow read, write: if false; }).
+// - Multi-tenant isolation per /venues/{venueId}:
+//     * Create requires an opaque 20..40 char random alphanumeric venueId
+//       (e.g. `crypto.randomUUID().replace(/-/g, '')`), decoupling venueId
+//       from ownerUid so /publicVenues/{slug} never leaks ownerUid directly
+//       or as a prefix.
+//     * allow delete: if false on /venues/{venueId} — prevents deleted-venue
+//       ID reuse; Spark clients soft-delete/archive via `archived: true` and
+//       `bookingEnabled: false` (one-way: once archived, clients cannot
+//       unarchive or re-enable bookingEnabled); hard deletion runs only via
+//       Admin SDK.
+//     * ownerUid is strictly immutable; isVenueOwner() checks ownerUid ONLY —
+//       never roles[uid] == 'owner'.
+// - Secrets isolated in owner-only subcollection documents:
+//     * /venues/{venueId}/secrets/ingest  -> ingestKey (24+ char random key)
+//     * /venues/{venueId}/secrets/pin     -> managerPinHash (32+ char hash;
+//                                            non-owner staff cannot read on Spark)
+//     * /venues/{venueId}/config/{id}     -> owner-only (NO ingestKey)
+// - Zero Plaintext ingestKey in Member-Readable Docs (Atomic Proof-Doc Pattern):
+//     * `ingestKey` is strictly forbidden (omitted from hasOnly) on ALL
+//       member-readable collections (`bookings`, `quarantine`, `missedCalls`,
+//       `venues`, `config`, etc.).
+//     * /venues/{venueId}/ingestProofs/{proofId} is write-only
+//       (read, update, delete: if false) with proofId == `${collection}_${docId}`.
+//     * Webhook ingestion (bookings, quarantine, missedCalls) MUST execute an
+//       atomic 2-write Firestore commit (`documents:commit` REST or SDK
+//       `writeBatch`) writing BOTH:
+//         1) /venues/{venueId}/ingestProofs/${col}_${docId}
+//            { collection: col, docId, ingestKey, createdAt: serverTimestamp() }
+//         2) /venues/{venueId}/${col}/${docId}
+//            { ...fields (NO ingestKey), createdAt: serverTimestamp() }
+//       Note: update Apps Script webhook sync to this atomic 2-write commit
+//       when moving off no-cors Google Sheets mirroring.
+//     * Owners should still rotate ingestKey periodically (or move webhook
+//       ingestion to Cloud Functions on Blaze if strict server-side auth is
+//       needed).
+// - Cheap scalar checks ALWAYS precede exists()/get()/existsAfter()/getAfter()
+//   calls (Spark quota guard).
+// - Fail-closed public booking: bookingEnabled defaults to false, archived
+//   venues cannot accept public bookings or publish/re-enable publicVenues,
+//   maxPartyAuto allows 0..50 and defaults to 0 (request-only pending_manager
+//   mode when unset or explicitly 0), publicVenues omits ownerUid, binds slug
+//   1-to-1 to /venues/{venueId}.slug, and matches maxPartyAuto when
+//   bookingEnabled == true. Clients changing a venue slug should delete the
+//   old /publicVenues/{oldSlug} in the same writeBatch.
+// - Least-privilege deletes:
+//     * isManagerOrOwner: bookings, walkins, customers, tables, quarantine,
+//       missedCalls, agentOutbox.
+//     * isVenueOwner: cashierAlerts (non-terminal alerts only — resolved audit
+//       trails cannot be deleted), shiftState, config, secrets/ingest,
+//       secrets/pin, publicVenues.
+//     * Forbidden (false): venues, ingestProofs, auditLogs.
+// - Strictly append-only auditLogs (update/delete always false).
+// - Attribution, consent & terminal-state locks:
+//     * cashierAlerts require immutable createdByUid == request.auth.uid, lock
+//       payload fields, reject ALL updates once terminal (approved/resolved/
+//       dismissed), enforce acknowledged <-> status consistency (one-way true),
+//       and require resolvedByUid == request.auth.uid + resolvedAt ==
+//       request.time on resolution.
+//     * quarantine locks rawBody/sender/source immutable, rejects ALL updates
+//       once terminal (APPROVED/DISMISSED/REJECTED, case-insensitive), and
+//       requires resolvedByUid == request.auth.uid + resolvedAt == request.time
+//       on resolution.
+//     * missedCalls restrict member create to new/pending with callbackSent
+//       false, make callbackSent one-way true, and reject ALL updates once
+//       terminal (callback_sent/recovered/resolved/dismissed/ignored).
+//     * customers create with marketingOptIn/dncChecked present, customers
+//       update modifying marketingOptIn/dncChecked (or phone/email while either
+//       is true), bookings update modifying marketingOptIn (or phone/email
+//       while marketingOptIn is true), and agentOutbox update modifying status,
+//       consent, or payload fields ALL require updatedByUid == request.auth.uid.
+//     * agentOutbox enforces fail-closed dncSafe == true on send (and forbids
+//       deleting dncSafe once present), locks approved payload/consent fields
+//       unless returning to 'queued'/'draft', requires sentAt == request.time
+//       when transitioning to 'sent' (immutable otherwise), and rejects ALL
+//       updates once terminal ('sent', 'dismissed').
+// - Singapore PDPA: no NRIC/FIN patterns allowed across user/webhook strings.
+// - Client query limits required on ALL list rules (1 <= limit <= N):
+//     * limit(100) max: bookings, tables, customers, agentOutbox, auditLogs
+//     * limit(50)  max: venues, walkins, quarantine, missedCalls,
+//                       cashierAlerts, shiftState
+//     * limit(20)  max: config
+//     * list forbidden: publicVenues, secrets, ingestProofs
+// - Timestamps:
+//     * createdAt == request.time required on create for venues, bookings,
+//       walkins, customers, quarantine, missedCalls, agentOutbox,
+//       cashierAlerts, config, secrets/ingest, secrets/pin, ingestProofs.
+//     * createdAt / receivedAt are immutable if present AND cannot be injected
+//       on update if absent.
+//     * Clients MUST pass updatedAt: serverTimestamp() on every update when
+//       updatedAt is already present on the document (and cannot remove it).
+// - Known CEL Limitations:
+//     * Firestore Rules CEL cannot iterate arbitrary map keys (so `roles` keys
+//       cannot be regex-checked; only immutable ownerUid can write /venues,
+//       roles.values() is strictly allowlisted, and memberUids.hasAll(roles.keys())
+//       prevents offboarding from memberUids without removing from roles) or
+//       list elements (`tags` and `combinedWith` are therefore stored as
+//       bounded, NRIC-scanned delimited strings rather than lists; `memberUids`
+//       remains a list [max 50, owner-only write] because Firestore
+//       `array-contains` venue-membership queries require it).
+//
+// Canonical Adapter Field Mapping (index.html demo state -> Firestore):
+// - state.config        -> /venues/{venueId} (slug, name, address, phone,
+//                          operatingHours, maxPartyAuto, totalSeatsCap,
+//                          reviewLink, bookingEnabled, archived, shawlCount)
+//                       -> /venues/{venueId}/config/default (maxPartyAuto,
+//                          totalSeatsCap, defaultTurnMin, lapsedDays,
+//                          reviewLink, geminiModel, operatingHours, address,
+//                          restaurantName, notes, sheetWebAppUrl, createdAt,
+//                          updatedAt)
+//                       -> /venues/{venueId}/secrets/ingest (ingestKey,
+//                          createdAt, updatedAt)
+//                       -> /venues/{venueId}/secrets/pin (managerPinHash,
+//                          createdAt, updatedAt)
+//                       -> /venues/{venueId}/ingestProofs/{col}_{docId}
+//                          (collection, docId, ingestKey, createdAt — write-only)
+//                       -> /publicVenues/{slug} (venueId, name, address,
+//                          operatingHours, maxPartyAuto, totalSeatsCap,
+//                          reviewLink, bookingEnabled, updatedAt — NO ownerUid)
+// - state.tables[]      -> /venues/{venueId}/tables/{tableId}
+//                          (id->docId, basePax->seats, guest->currentGuest,
+//                          mergedWith->combinedWith [delimited string, <=120],
+//                          pax, x, y, zone, status, shape, label, name, section,
+//                          capacity, seatedAt, turnMinutes, notes,
+//                          currentBookingId, currentWalkinId)
+// - state.bookings[]    -> /venues/{venueId}/bookings/{bookingId}
+//                          (docId canonical — NO id/ingestKey field; code, guest,
+//                          phone, email, pax, date, time, notes, marketingOptIn,
+//                          source, status, tableId, tableLabel, assignedTable,
+//                          tags ["; "-delimited string, <=200], shawlRequested,
+//                          vip, occasion, updatedByUid)
+// - state.walkins[]     -> /venues/{venueId}/walkins/{walkinId}
+//                          (guest, phone, pax, wait/quotedWait, status, notes,
+//                          tableId, tableLabel, date, time, seatedAt)
+// - state.customers[]   -> /venues/{venueId}/customers/{customerId}
+//                          (name->guest & name, phone, email, visits,
+//                          noShows->noShowCount, lastVisit, lastSource->source,
+//                          optIn->marketingOptIn, dncChecked, totalSpend,
+//                          tags ["; "-delimited string, <=200], notes, vip,
+//                          updatedByUid)
+// - state.quarantine[]  -> /venues/{venueId}/quarantine/{quarantineId}
+//                          (NO ingestKey; source, subject, rawBody, sender,
+//                          notes, booking->parsed {guest,phone,pax,time,date,
+//                          notes,source,tags [delimited string, <=200]},
+//                          confidence [0..1], status, receivedAt, resolvedAt,
+//                          resolvedByUid)
+// - missedCalls         -> /venues/{venueId}/missedCalls/{callId}
+//                          (NO ingestKey; phone, callerName, notes, source,
+//                          status, callbackSent, receivedAt)
+// - state.actions[]     -> /venues/{venueId}/agentOutbox/{outboxId}
+//                          (channel, recipient, guest, phone, subject,
+//                          draft->body/message, bookingCode, loop, status
+//                          [lowercase canonical; create must be queued/draft/
+//                          pending with no sentAt], dncSafe, marketingOptIn,
+//                          error, sentAt, updatedByUid)
+// - state.cashierAlerts -> /venues/{venueId}/cashierAlerts/{alertId}
+//                          (text->message, type, severity, title, tableId,
+//                          tableLabel, bookingCode, acknowledged, status,
+//                          createdByUid, resolvedByUid, resolvedAt)
+// - shift state / shawls-> /venues/{venueId}/shiftState/{shiftId}
+//                          (date, shift, status, covers, waitlistCount,
+//                          shawlOpen->shawlCount, shawlIssued->shawlsIssued,
+//                          notes, hostOnDuty, kitchenHold, pacingCap,
+//                          openedAt, closedAt; NO managerPinHash)
+// - state.auditLogs[]   -> /venues/{venueId}/auditLogs/{logId}
+//                          (ts->createdAt == request.time, tool, model,
+//                          decision, confidence [0..1 number], details,
+//                          actorUid == request.auth.uid)
+// ============================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ------------------------------------------------------------------------
+    // Global Scalar & Safety Helpers (0 Firestore reads)
+    // ------------------------------------------------------------------------
+
+    function isSignedIn() {
+      return request.auth != null
+        && request.auth.uid is string
+        && request.auth.uid.size() > 0
+        && request.auth.uid.size() <= 128;
+    }
+
+    function hasValidListLimit(maxLimit) {
+      return request.query.limit != null
+        && request.query.limit > 0
+        && request.query.limit <= maxLimit;
+    }
+
+    function isNonEmptyString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalString(data, key, maxLen) {
+      return !(key in data)
+        || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    // Safe RE2 NRIC/FIN detector (no inline flags like (?i) or (?s)):
+    // Rejects Singapore NRIC/FIN patterns [STFGM] + 7 digits + letter anywhere,
+    // including across newlines. Always bound string length before calling.
+    function hasNoNric(val) {
+      return val is string
+        && !val.matches('[\\s\\S]*[sStTfFgGmM][0-9]{7}[a-zA-Z][\\s\\S]*');
+    }
+
+    function isOptionalCleanString(data, key, maxLen) {
+      return !(key in data)
+        || (data[key] is string && data[key].size() <= maxLen && hasNoNric(data[key]));
+    }
+
+    // Strict identifier validator (for tableId, currentBookingId, assignedTable,
+    // currentWalkinId, and doc id fields).
+    function isValidIdString(val, maxLen) {
+      return val is string
+        && val.size() >= 1
+        && val.size() <= maxLen
+        && val.matches('^[a-zA-Z0-9_-]+$')
+        && hasNoNric(val);
+    }
+
+    function isOptionalIdString(data, key, maxLen) {
+      return !(key in data)
+        || (data[key] is string
+            && (data[key].size() == 0 || isValidIdString(data[key], maxLen)));
+    }
+
+    // UID format validator (omits hasNoNric so random Auth UIDs cannot collide).
+    function isValidUidString(val) {
+      return isNonEmptyString(val, 1, 128)
+        && val.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isOptionalUidString(data, key) {
+      return !(key in data) || isValidUidString(data[key]);
+    }
+
+    function isOptionalBool(data, key) {
+      return !(key in data) || data[key] is bool;
+    }
+
+    function isOptionalIntRange(data, key, minVal, maxVal) {
+      return !(key in data)
+        || (data[key] is int && data[key] >= minVal && data[key] <= maxVal);
+    }
+
+    function isOptionalNumberRange(data, key, minVal, maxVal) {
+      return !(key in data)
+        || ((data[key] is int || data[key] is float)
+            && data[key] >= minVal
+            && data[key] <= maxVal);
+    }
+
+    function isOptionalTimestamp(data, key) {
+      return !(key in data) || data[key] is timestamp;
+    }
+
+    // Used only for memberUids (required to stay a list for array-contains
+    // venue queries; writable solely by immutable ownerUid).
+    function isOptionalListMax(data, key, maxLen) {
+      return !(key in data)
+        || (data[key] is list && data[key].size() <= maxLen);
+    }
+
+    // Bounded delimited string for table merges (e.g. "T2,T3" or "T2; T3").
+    function isOptionalTableListString(data, key, maxLen) {
+      return !(key in data)
+        || (data[key] is string
+            && data[key].size() <= maxLen
+            && data[key].matches('^[a-zA-Z0-9_,;\\s-]*$')
+            && hasNoNric(data[key]));
+    }
+
+    function isValidDateString(val) {
+      return val is string
+        && val.size() == 10
+        && val.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$');
+    }
+
+    function isValidTimeString(val) {
+      return val is string
+        && val.size() == 5
+        && val.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+    }
+
+    // Requires 8..15 digits with optional leading '+', single space or hyphen
+    // separators, and total length 8..20.
+    function isValidPhoneString(val) {
+      return val is string
+        && val.size() >= 8
+        && val.size() <= 20
+        && val.matches('^\\+?([0-9][\\s-]?){7,14}[0-9]$')
+        && hasNoNric(val);
+    }
+
+    function isOptionalPhoneString(data, key) {
+      return !(key in data)
+        || (data[key] is string
+            && (data[key].size() == 0 || isValidPhoneString(data[key])));
+    }
+
+    function isValidSlug(val) {
+      return isNonEmptyString(val, 1, 80)
+        && val.matches('^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$')
+        && hasNoNric(val);
+    }
+
+    function isValidBookingCode(val) {
+      return val is string
+        && val.size() == 7
+        && val.matches('^TD-[0-9]{4}$')
+        && hasNoNric(val);
+    }
+
+    function isValidHttpsOrEmpty(val, maxLen) {
+      return val is string
+        && val.size() <= maxLen
+        && (val.size() == 0 || val.matches('^https://[^\\s]+$'))
+        && hasNoNric(val);
+    }
+
+    // Prevents arbitrary HTTPS exfiltration — allows empty string or Google
+    // Apps Script /macros/ (or Workspace /a/<domain>/macros/) web app URLs only.
+    function isValidSheetWebAppUrl(val) {
+      return val is string
+        && val.size() <= 400
+        && val.matches('^$|^https://script\\.google(usercontent)?\\.com/(a/[^/\\s]+/)?macros/[^\\s]+$')
+        && hasNoNric(val);
+    }
+
+    // Strict immutability: if absent on resource.data, field CANNOT be forged
+    // on update; if present, it cannot be changed or deleted.
+    function isImmutableIfPresent(key) {
+      return (!(key in resource.data) && !(key in request.resource.data))
+        || (key in resource.data
+            && key in request.resource.data
+            && request.resource.data[key] == resource.data[key]);
+    }
+
+    // Create/validator timestamp guard: if present, must equal request.time.
+    function hasValidUpdatedAt(data) {
+      return !('updatedAt' in data) || data.updatedAt == request.time;
+    }
+
+    // Strict update timestamp guard: if updatedAt existed on resource.data,
+    // it CANNOT be omitted/deleted on update and MUST equal request.time.
+    function hasValidUpdatedAtOnUpdate() {
+      return (!('updatedAt' in resource.data)
+              && !('updatedAt' in request.resource.data))
+        || ('updatedAt' in request.resource.data
+            && request.resource.data.updatedAt == request.time);
+    }
+
+    // Prevents spoofing, deleting, or rewriting updatedByUid to another user
+    // on update. (Collections with attributed fields additionally require
+    // updatedByUid == request.auth.uid whenever those fields change, so it
+    // can never stay stale across actors.)
+    function hasValidUpdatedByUidChange() {
+      return (
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['updatedByUid'])
+        || ('updatedByUid' in request.resource.data
+            && request.resource.data.updatedByUid == request.auth.uid)
+      ) && (
+        !('updatedByUid' in request.resource.data)
+        || request.resource.data.updatedByUid == resource.data.get('updatedByUid', '')
+        || request.resource.data.updatedByUid == request.auth.uid
+      );
+    }
+
+    // Apps Script / client MUST generate a random 24+ char ingestKey.
+    function isValidIngestKeyValue(val) {
+      return val is string
+        && val.size() >= 24
+        && val.size() <= 128
+        && val.matches('^[^\\s]+$');
+    }
+
+    function hasValidIngestKeyScalar(data) {
+      return 'ingestKey' in data && isValidIngestKeyValue(data.ingestKey);
+    }
+
+    // Opaque random alphanumeric venueId (20..40 chars, e.g.
+    // `crypto.randomUUID().replace(/-/g, '')`). Decouples venueId from
+    // ownerUid so /publicVenues/{slug} never leaks ownerUid directly or as a
+    // prefix; combined with `allow delete: if false;`, deleted-venue ID reuse
+    // is impossible.
+    function isValidOpaqueVenueId(val) {
+      return val is string
+        && val.size() >= 20
+        && val.size() <= 40
+        && val.matches('^[a-zA-Z0-9]{20,40}$');
+    }
+
+    function isValidCreateVenueId(venueId) {
+      return isSignedIn()
+        && isValidOpaqueVenueId(venueId)
+        && venueId != request.auth.uid
+        && (!request.auth.uid.matches('^[a-zA-Z0-9]+$')
+            || !venueId.matches('.*' + request.auth.uid + '.*'));
+    }
+
+    // ------------------------------------------------------------------------
+    // Multi-Tenant Venue Authorization Helpers
+    // ------------------------------------------------------------------------
+
+    function venuePath(venueId) {
+      return /databases/$(database)/documents/venues/$(venueId);
+    }
+
+    function venueDoc(venueId) {
+      return get(venuePath(venueId));
+    }
+
+    function ingestSecretPath(venueId) {
+      return /databases/$(database)/documents/venues/$(venueId)/secrets/ingest;
+    }
+
+    function ingestSecretDoc(venueId) {
+      return get(ingestSecretPath(venueId));
+    }
+
+    function ingestProofPath(venueId, proofId) {
+      return /databases/$(database)/documents/venues/$(venueId)/ingestProofs/$(proofId);
+    }
+
+    function isVenueOwnerData(data) {
+      return isSignedIn()
+        && 'ownerUid' in data
+        && data.ownerUid == request.auth.uid;
+    }
+
+    function isVenueMemberData(data) {
+      return isSignedIn() && (
+        ('ownerUid' in data && data.ownerUid == request.auth.uid)
+        || ('memberUids' in data
+            && data.memberUids is list
+            && request.auth.uid in data.memberUids)
+        || ('roles' in data
+            && data.roles is map
+            && request.auth.uid in data.roles
+            && data.roles[request.auth.uid] in ['owner', 'manager', 'host', 'cashier', 'staff'])
+      );
+    }
+
+    function isManagerOrOwnerData(data) {
+      return isSignedIn() && (
+        ('ownerUid' in data && data.ownerUid == request.auth.uid)
+        || ('roles' in data
+            && data.roles is map
+            && request.auth.uid in data.roles
+            && data.roles[request.auth.uid] in ['owner', 'manager'])
+      );
+    }
+
+    function isCashierOrAboveData(data) {
+      return isSignedIn() && (
+        ('ownerUid' in data && data.ownerUid == request.auth.uid)
+        || ('roles' in data
+            && data.roles is map
+            && request.auth.uid in data.roles
+            && data.roles[request.auth.uid] in ['owner', 'manager', 'cashier'])
+      );
+    }
+
+    function isVenueOwner(venueId) {
+      return isSignedIn()
+        && exists(venuePath(venueId))
+        && venueDoc(venueId).data.get('ownerUid', '') == request.auth.uid;
+    }
+
+    function isVenueMember(venueId) {
+      return isSignedIn()
+        && exists(venuePath(venueId))
+        && isVenueMemberData(venueDoc(venueId).data);
+    }
+
+    function isManagerOrOwner(venueId) {
+      return isSignedIn()
+        && exists(venuePath(venueId))
+        && isManagerOrOwnerData(venueDoc(venueId).data);
+    }
+
+    function isCashierOrAbove(venueId) {
+      return isSignedIn()
+        && exists(venuePath(venueId))
+        && isCashierOrAboveData(venueDoc(venueId).data);
+    }
+
+    // Bind /publicVenues/{slug} 1-to-1 to the venue's slug, match maxPartyAuto
+    // when bookingEnabled is true, and fail closed unless archived is false
+    // and bookingEnabled is explicitly true.
+    function canPublishPublicVenue(slug, data) {
+      return 'venueId' in data
+        && exists(venuePath(data.venueId))
+        && venueDoc(data.venueId).data.get('ownerUid', '') == request.auth.uid
+        && venueDoc(data.venueId).data.get('archived', false) == false
+        && venueDoc(data.venueId).data.get('slug', '') == slug
+        && venueDoc(data.venueId).data.get('bookingEnabled', false) == true
+        && (data.bookingEnabled == false
+            || data.get('maxPartyAuto', 0) == venueDoc(data.venueId).data.get('maxPartyAuto', 0));
+    }
+
+    // Fail closed if archived is true, bookingEnabled is missing/false, or
+    // maxPartyAuto is missing (defaults to 0, blocking auto-confirm).
+    function canCreatePublicBooking(venueId, data) {
+      return 'status' in data
+        && 'pax' in data
+        && exists(venuePath(venueId))
+        && venueDoc(venueId).data.get('archived', false) == false
+        && venueDoc(venueId).data.get('bookingEnabled', false) == true
+        && (data.status == 'pending_manager'
+            || data.pax <= venueDoc(venueId).data.get('maxPartyAuto', 0));
+    }
+
+    // Call ONLY AFTER cheap scalar validation has passed.
+    // Reads the venue (must not be archived) and owner-only /secrets/ingest.
+    function matchesVenueIngestKey(venueId, key) {
+      return isValidIngestKeyValue(key)
+        && exists(venuePath(venueId))
+        && venueDoc(venueId).data.get('archived', false) == false
+        && exists(ingestSecretPath(venueId))
+        && isValidIngestKeyValue(ingestSecretDoc(venueId).data.get('ingestKey', ''))
+        && ingestSecretDoc(venueId).data.ingestKey == key;
+    }
+
+    // Verifies the atomic write-only proof doc created in the same Firestore
+    // commit/writeBatch so ingestKey is never stored in bookings, quarantine,
+    // or missedCalls.
+    function hasValidIngestProof(venueId, col, docId) {
+      return col in ['bookings', 'quarantine', 'missedCalls']
+        && docId is string
+        && docId.matches('^[a-zA-Z0-9_-]{1,80}$')
+        && !exists(ingestProofPath(venueId, col + '_' + docId))
+        && existsAfter(ingestProofPath(venueId, col + '_' + docId))
+        && getAfter(ingestProofPath(venueId, col + '_' + docId)).data.get('collection', '') == col
+        && getAfter(ingestProofPath(venueId, col + '_' + docId)).data.get('docId', '') == docId
+        && 'createdAt' in getAfter(ingestProofPath(venueId, col + '_' + docId)).data
+        && getAfter(ingestProofPath(venueId, col + '_' + docId)).data.createdAt == request.time;
+    }
+
+    // ------------------------------------------------------------------------
+    // Domain Validator Functions (called on BOTH create and update)
+    // ------------------------------------------------------------------------
+
+    function isValidVenue(data) {
+      // Strictly excludes ingestKey (stored ONLY in /secrets/ingest).
+      // Note: CEL cannot iterate roles keys or memberUids items; only the
+      // immutable ownerUid can write /venues/{venueId}, roles.values() is
+      // strictly allowlisted, and memberUids.hasAll(roles.keys()) prevents
+      // offboarding a UID from memberUids without removing it from roles.
+      return data.keys().hasAll(['ownerUid', 'name', 'createdAt'])
+        && data.keys().hasOnly([
+          'ownerUid', 'memberUids', 'roles',
+          'name', 'slug', 'address', 'phone', 'operatingHours',
+          'maxPartyAuto', 'totalSeatsCap', 'reviewLink', 'bookingEnabled',
+          'archived', 'shawlCount', 'createdAt', 'updatedAt'
+        ])
+        && isValidUidString(data.ownerUid)
+        && isNonEmptyString(data.name, 1, 120)
+        && hasNoNric(data.name)
+        && isOptionalListMax(data, 'memberUids', 50)
+        && (
+          !('roles' in data)
+          || (data.roles is map
+              && data.roles.size() <= 50
+              && data.roles.values().hasOnly(['owner', 'manager', 'host', 'cashier', 'staff'])
+              && (!('memberUids' in data) || data.memberUids is list)
+              && data.get('memberUids', []).hasAll(data.roles.keys()))
+        )
+        && (!('slug' in data) || isValidSlug(data.slug))
+        && isOptionalCleanString(data, 'address', 240)
+        && isOptionalPhoneString(data, 'phone')
+        && isOptionalCleanString(data, 'operatingHours', 120)
+        && isOptionalIntRange(data, 'maxPartyAuto', 0, 50)
+        && isOptionalIntRange(data, 'totalSeatsCap', 1, 1000)
+        && (!('reviewLink' in data) || isValidHttpsOrEmpty(data.reviewLink, 300))
+        && isOptionalBool(data, 'bookingEnabled')
+        && isOptionalBool(data, 'archived')
+        && !(data.get('archived', false) == true && data.get('bookingEnabled', false) == true)
+        && isOptionalIntRange(data, 'shawlCount', 0, 500)
+        && data.createdAt is timestamp
+        && isOptionalTimestamp(data, 'updatedAt')
+        && hasValidUpdatedAt(data);
+    }
+
+    function isValidPublicVenue(data, slug) {
+      // Strictly excludes ownerUid, ingestKey, phone, and sheetWebAppUrl.
+      // venueId is an opaque 20..40 char random alphanumeric ID (no ownerUid
+      // direct value or prefix).
+      return isValidSlug(slug)
+        && data.keys().hasAll(['venueId', 'name', 'bookingEnabled'])
+        && data.keys().hasOnly([
+          'venueId', 'name', 'address', 'operatingHours',
+          'maxPartyAuto', 'totalSeatsCap', 'reviewLink', 'bookingEnabled',
+          'updatedAt'
+        ])
+        && isValidOpaqueVenueId(data.venueId)
+        && isNonEmptyString(data.name, 1, 120)
+        && hasNoNric(data.name)
+        && isOptionalCleanString(data, 'address', 240)
+        && isOptionalCleanString(data, 'operatingHours', 120)
+        && isOptionalIntRange(data, 'maxPartyAuto', 0, 50)
+        && isOptionalIntRange(data, 'totalSeatsCap', 1, 1000)
+        && (!('reviewLink' in data) || isValidHttpsOrEmpty(data.reviewLink, 300))
+        && data.bookingEnabled is bool
+        && isOptionalTimestamp(data, 'updatedAt')
+        && hasValidUpdatedAt(data);
+    }
+
+    function isValidIngestSecret(data) {
+      return data.keys().hasAll(['ingestKey', 'createdAt'])
+        && data.keys().hasOnly(['ingestKey', 'createdAt', 'updatedAt'])
+        && isValidIngestKeyValue(data.ingestKey)
+        && data.createdAt is timestamp
+        && isOptionalTimestamp(data, 'updatedAt')
+        && hasValidUpdatedAt(data);
+    }
+
+    function isValidPinSecret(data) {
+      // Stores salted/hashed manager PIN only (32+ non-whitespace chars).
+      return data.keys().hasAll(['managerPinHash', 'createdAt'])
+        && data.keys().hasOnly(['managerPinHash', 'createdAt', 'updatedAt'])
+        && isNonEmptyString(data.managerPinHash, 32, 128)
+        && data.managerPinHash.matches('^[^\\s]+$')
+        && data.createdAt is timestamp
+        && isOptionalTimestamp(data, 'updatedAt')
+        && hasValidUpdatedAt(data);
+    }
+
+    function isValidIngestProof(data, proofId) {
+      return data.keys().hasAll(['collection', 'docId', 'ingestKey', 'createdAt'])
+        && data.keys().hasOnly(['collection', 'docId', 'ingestKey', 'createdAt'])
+        && data.collection is string
+        && data.collection in ['bookings', 'quarantine', 'missedCalls']
+        && data.docId is string
+        && data.docId.matches('^[a-zA-Z0-9_-]{1,80}$')
+        && hasNoNric(data.docId)
+        && proofId is string
+        && proofId == data.collection + '_' + data.docId
+        && data.createdAt is timestamp
+        && data.createdAt == request.time
+        && hasValidIngestKeyScalar(data);
+    }
+
+    function isValidTable(data) {
+      return data.keys().size() >= 1
+        && data.keys().size() <= 20
+        && data.keys().hasOnly([
+          'label', 'name', 'zone', 'section', 'seats', 'capacity',
+          'status', 'currentGuest', 'currentBookingId', 'currentWalkinId',
+          'pax', 'seatedAt', 'turnMinutes', 'notes', 'x', 'y', 'shape',
+          'combinedWith', 'updatedAt', 'createdAt'
+        ])
+        && isOptionalCleanString(data, 'label', 40)
+        && isOptionalCleanString(data, 'name', 40)
+        && isOptionalCleanString(data, 'zone', 40)
+        && isOptionalCleanString(data, 'section', 40)
+        && isOptionalIntRange(data, 'seats', 1, 40)
+        && isOptionalIntRange(data, 'capacity', 1, 40)
+        && (
+          !('status' in data)
+          || (data.status in [
+                'available', 'seated', 'occupied', 'reserved', 'dirty',
+                'bussing', 'clearing', 'blocked', 'held', 'merged', 'merged_into'
+              ]
+              && hasNoNric(data.status))
+        )
+        && isOptionalCleanString(data, 'currentGuest', 80)
+        && isOptionalIdString(data, 'currentBookingId', 64)
+        && isOptionalIdString(data, 'currentWalkinId', 64)
+        && isOptionalIntRange(data, 'pax', 0, 40)
+        && isOptionalTimestamp(data, 'seatedAt')
+        && isOptionalIntRange(data, 'turnMinutes', 15, 360)
+        && isOptionalCleanString(data, 'notes', 200)
+        && isOptionalNumberRange(data, 'x', -1000, 10000)
+        && isOptionalNumberRange(data, 'y', -1000, 10000)
+        && (
+          !('shape' in data)
+          || (data.shape in [
+                'round', 'square', 'rect', 'rectangle',
+                'booth', 'oval', 'bar', 'counter', 'circle'
+              ]
+              && hasNoNric(data.shape))
+        )
+        && isOptionalTableListString(data, 'combinedWith', 120)
+        && isOptionalTimestamp(data, 'createdAt')
+        && isOptionalTimestamp(data, 'updatedAt')
+        && hasValidUpdatedAt(data);
+    }
+
+    function isValidPublicBooking(data) {
+      return data.keys().hasAll([
+          'guest', 'phone', 'pax', 'date', 'time', 'notes',
+          'marketingOptIn', 'source', 'status', 'code', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'guest', 'phone', 'pax', 'date', 'time', 'notes',
+          'marketingOptIn', 'source', 'status', 'code', 'createdAt',
+          'honeypot'
+        ])
+        && (!('honeypot' in data) || (data.honeypot is string && data.honeypot.size() == 0))
+        && isNonEmptyString(data.guest, 1, 80)
+        && hasNoNric(data.guest)
+        && isValidPhoneString(data.phone)
+        && data.pax is int && data.pax >= 1 && data.pax <= 20
+        && isValidDateString(data.date)
+        && isValidTimeString(data.time)
+        && data.notes is string && data.notes.size() <= 300
+        && hasNoNric(data.notes)
+        && data.marketingOptIn is bool
+        && data.source in ['Direct Website', 'Direct Chat ($0)']
+        && hasNoNric(data.source)
+        && data.status in ['confirmed', 'pending_manager']
+        && hasNoNric(data.status)
+        && isValidBookingCode(data.code)
+        && data.createdAt == request.time;
+    }
+
+    // Unified with isValidMemberBooking: NO `ingestKey`, NO `id` (docId is
+    // canonical), and `status` is required so every ingested booking can be
+    // updated directly by members.
+    function isValidIngestBooking(data) {
+      return data.keys().hasAll([
+          'guest', 'phone', 'pax', 'date', 'time', 'status', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'code', 'guest', 'phone', 'email', 'pax',
+          'date', 'time', 'notes', 'marketingOptIn', 'source', 'status',
+          'tags', 'createdAt'
+        ])
+        && isOptionalCleanString(data, 'code', 24)
+        && isNonEmptyString(data.guest, 1, 80)
+        && hasNoNric(data.guest)
+        && isValidPhoneString(data.phone)
+        && isOptionalCleanString(data, 'email', 160)
+        && data.pax is int && data.pax >= 1 && data.pax <= 40
+        && isValidDateString(data.date)
+        && isValidTimeString(data.time)
+        && isOptionalCleanString(data, 'notes', 300)
+        && isOptionalBool(data, 'marketingOptIn')
+        && isOptionalCleanString(data, 'source', 60)
+        && data.status in ['confirmed', 'pending_manager']
+        && hasNoNric(data.status)
+        && isOptionalCleanString(data, 'tags', 200)
+        && data.createdAt == request.time;
+    }
+
+    function isValidMemberBooking(data) {
+      return data.keys().hasAll(['guest', 'pax', 'date', 'time', 'status', 'createdAt'])
+        && data.keys().hasOnly([
+          'code', 'guest', 'phone', 'email', 'pax', 'date', 'time',
+          'notes', 'marketingOptIn', 'source', 'status', 'tableId',
+          'tableLabel', 'assignedTable', 'tags', 'shawlRequested',
+          'vip', 'occasion', 'honeypot', 'createdAt', 'updatedAt',
+          'updatedByUid'
+        ])
+        && isNonEmptyString(data.guest, 1, 80)
+        && hasNoNric(data.guest)
+        && isOptionalCleanString(data, 'code', 24)
+        && isOptionalPhoneString(data, 'phone')
+        && isOptionalCleanString(data, 'email', 160)
+        && data.pax is int && data.pax >= 1 && data.pax <= 40
+        && isValidDateString(data.date)
+        && isValidTimeString(data.time)
+        && isOptionalCleanString(data, 'notes', 500)
+        && isOptionalBool(data, 'marketingOptIn')
+        && isOptionalCleanString(data, 'source', 60)
+        && data.status in [
+          'confirmed', 'pending_manager', 'seated', 'arrived',
+          'completed', 'cancelled', 'no_show', 'waitlist'
+        ]
+        && hasNoNric(data.status)
+        && isOptionalIdString(data, 'tableId', 64)
+        && isOptionalCleanString(data, 'tableLabel', 40)
+        && isOptionalIdString(data, 'assignedTable', 40)
+        && isOptionalCleanString(data, 'tags', 200)
+        && isOptionalBool(data, 'shawlRequested')
+        && isOptionalBool(data, 'vip')
+        && isOptionalCleanString(data, 'occasion', 60)
+        && isOptionalString(data, 'honeypot', 0)
+        && isOptionalUidString(data, 'updatedByUid')
+        && data.createdAt is timestamp
+        && isOptionalTimestamp(data, 'updatedAt')
+        && hasValidUpdatedAt(data);
+    }
+
+    function isValidWalkin(data) {
+      return data.keys().hasAll(['guest', 'pax', 'status', 'createdAt'])
+        && data.keys().hasOnly([
+          'id', 'guest', 'phone', 'pax', 'wait', 'quotedWait',
+          'status', 'notes', 'tableId', 'tableLabel', 'date', 'time',
+          'createdAt', 'updatedAt', 'seatedAt'
+        ])
+        && isNonEmptyString(data.guest, 1, 80)
+        && hasNoNric(data.guest)
+        && isOptionalIdString(data, 'id', 40)
+        && isOptionalPhoneString(data, 'phone')
+        && data.pax is int && data.pax >= 1 && data.pax <= 30
+        && isOptionalIntRange(data, 'wait', 0, 300)
+        && isOptionalIntRange(data, 'quotedWait', 0, 300)
+        && data.status in ['waiting', 'notified', 'seated', 'cancelled', 'no_show', 'left']
+        && hasNoNric(data.status)
+        && isOptionalCleanString(data, 'notes', 300)
+        && isOptionalIdString(data, 'tableId', 64)
+        && isOptionalCleanString(data, 'tableLabel', 40)
+        && (!('date' in data) || isValidDateString(data.date))
+        && (!('time' in data) || isValidTimeString(data.time))
+        && data.createdAt is timestamp
+        && isOptionalTimestamp(data, 'updatedAt')
+        && hasValidUpdatedAt(data)
+        && isOptionalTimestamp(data, 'seatedAt');
+    }
+
+    function isValidCustomer(data) {
+      return data.keys().hasAll(['guest', 'createdAt'])
+        && data.keys().hasOnly([
+          'id', 'guest', 'name', 'phone', 'email', 'source',
+          'marketingOptIn', 'dncChecked', 'visits', 'visitCount',
+          'noShowCount', 'totalSpend', 'lastVisit', 'tags',
+          'notes', 'vip', 'createdAt', 'updatedAt', 'updatedByUid'
+        ])
+        && isNonEmptyString(data.guest, 1, 80)
+        && hasNoNric(data.guest)
+        && isOptionalIdString(data, 'id', 64)
+        && isOptionalCleanString(data, 'name', 80)
+        && isOptionalPhoneString(data, 'phone')
+        && isOptionalCleanString(data, 'email', 160)
+        && isOptionalCleanString(data, 'source', 60)
+        && isOptionalBool(data, 'marketingOptIn')
+        && isOptionalBool(data, 'dncChecked')
+        && isOptionalIntRange(data, 'visits', 0, 100000)
+        && isOptionalIntRange(data, 'visitCount', 0, 100000)
+        && isOptionalIntRange(data, 'noShowCount', 0, 10000)
+        && isOptionalNumberRange(data, 'totalSpend', 0, 10000000)
+        && (
+          !('lastVisit' in data)
+          || data.lastVisit is timestamp
+          || (data.lastVisit is string && data.lastVisit.size() <= 30 && hasNoNric(data.lastVisit))
+        )
+        && isOptionalCleanString(data, 'tags', 200)
+        && isOptionalCleanString(data, 'notes', 500)
+        && isOptionalBool(data, 'vip')
+        && isOptionalUidString(data, 'updatedByUid')
+        && data.createdAt is timestamp
+        && isOptionalTimestamp(data, 'updatedAt')
+        && hasValidUpdatedAt(data);
+    }
+
+    // Strict allowlist for quarantine.parsed (no arbitrary nested maps).
+    function isValidQuarantineParsed(parsed) {
+      return parsed is map
+        && parsed.size() <= 8
+        && parsed.keys().hasOnly([
+          'guest', 'phone', 'pax', 'time', 'date', 'notes', 'source', 'tags'
+        ])
+        && isOptionalCleanString(parsed, 'guest', 80)
+        && isOptionalPhoneString(parsed, 'phone')
+        && isOptionalIntRange(parsed, 'pax', 1, 40)
+        && (!('time' in parsed)
+            || (parsed.time is string && (parsed.time == '' || isValidTimeString(parsed.time))))
+        && (!('date' in parsed)
+            || (parsed.date is string && (parsed.date == '' || isValidDateString(parsed.date))))
+        && isOptionalCleanString(parsed, 'notes', 300)
+        && isOptionalCleanString(parsed, 'source', 60)
+        && isOptionalCleanString(parsed, 'tags', 200);
+    }
+
+    function isValidQuarantineBase(data) {
+      return data.keys().hasAll(['source', 'status', 'createdAt'])
+        && isNonEmptyString(data.source, 1, 60)
+        && hasNoNric(data.source)
+        && isOptionalCleanString(data, 'subject', 160)
+        && isOptionalCleanString(data, 'rawBody', 1000)
+        && isOptionalCleanString(data, 'sender', 120)
+        && isOptionalCleanString(data, 'notes', 500)
+        && (!('parsed' in data) || isValidQuarantineParsed(data.parsed))
+        && isOptionalNumberRange(data, 'confidence', 0, 1)
+        && isOptionalIdString(data, 'id', 40)
+        && isOptionalTimestamp(data, 'receivedAt')
+        && data.createdAt is timestamp;
+    }
+
+    function isValidMemberQuarantine(data) {
+      return isValidQuarantineBase(data)
+        && data.keys().hasOnly([
+          'id', 'source', 'subject', 'rawBody', 'sender', 'notes',
+          'parsed', 'confidence', 'status',
+          'receivedAt', 'createdAt', 'updatedAt', 'resolvedAt', 'resolvedByUid'
+        ])
+        && data.status in [
+          'PENDING', 'pending', 'APPROVED', 'approved',
+          'DISMISSED', 'dismissed', 'REJECTED', 'rejected'
+        ]
+        && hasNoNric(data.status)
+        && isOptionalUidString(data, 'resolvedByUid')
+        && isOptionalTimestamp(data, 'updatedAt')
+        && hasValidUpdatedAt(data)
+        && isOptionalTimestamp(data, 'resolvedAt');
+    }
+
+    function isValidIngestQuarantine(data) {
+      return isValidQuarantineBase(data)
+        && data.keys().hasOnly([
+          'id', 'source', 'subject', 'rawBody', 'sender',
+          'notes', 'parsed', 'confidence', 'status', 'receivedAt', 'createdAt'
+        ])
+        && data.status in ['PENDING', 'pending']
+        && hasNoNric(data.status)
+        && 'receivedAt' in data
+        && data.receivedAt == request.time
+        && data.createdAt == request.time;
+    }
+
+    function isValidMissedCallBase(data) {
+      return data.keys().hasAll(['phone', 'createdAt'])
+        && isValidPhoneString(data.phone)
+        && isOptionalIdString(data, 'id', 40)
+        && isOptionalCleanString(data, 'callerName', 80)
+        && isOptionalCleanString(data, 'notes', 400)
+        && isOptionalCleanString(data, 'source', 60)
+        && isOptionalBool(data, 'callbackSent')
+        && isOptionalTimestamp(data, 'receivedAt')
+        && data.createdAt is timestamp;
+    }
+
+    function isValidMemberMissedCall(data) {
+      return isValidMissedCallBase(data)
+        && data.keys().hasOnly([
+          'id', 'phone', 'callerName', 'notes', 'source', 'status',
+          'callbackSent', 'receivedAt', 'createdAt', 'updatedAt'
+        ])
+        && (
+          !('status' in data)
+          || (data.status in [
+                'new', 'pending', 'queued', 'drafted',
+                'callback_sent', 'recovered', 'resolved', 'dismissed', 'ignored'
+              ]
+              && hasNoNric(data.status))
+        )
+        && isOptionalTimestamp(data, 'updatedAt')
+        && hasValidUpdatedAt(data);
+    }
+
+    function isValidIngestMissedCall(data) {
+      return isValidMissedCallBase(data)
+        && data.keys().hasOnly([
+          'id', 'phone', 'callerName', 'notes', 'source',
+          'status', 'callbackSent', 'receivedAt', 'createdAt'
+        ])
+        && (
+          !('status' in data)
+          || (data.status in ['new', 'pending'] && hasNoNric(data.status))
+        )
+        && (!('callbackSent' in data) || data.callbackSent == false)
+        && 'receivedAt' in data
+        && data.receivedAt == request.time
+        && data.createdAt == request.time;
+    }
+
+    function isValidAgentOutbox(data) {
+      return data.keys().hasAll(['status', 'createdAt'])
+        && data.keys().hasOnly([
+          'id', 'channel', 'recipient', 'guest', 'phone', 'subject',
+          'body', 'message', 'bookingCode', 'loop', 'status',
+          'dncSafe', 'marketingOptIn', 'error', 'createdAt', 'updatedAt',
+          'updatedByUid', 'sentAt'
+        ])
+        && isOptionalIdString(data, 'id', 64)
+        && (
+          !('channel' in data)
+          || (data.channel in ['whatsapp', 'sms', 'email', 'voice', 'in_app', 'web']
+              && hasNoNric(data.channel))
+        )
+        && isOptionalCleanString(data, 'recipient', 160)
+        && isOptionalCleanString(data, 'guest', 80)
+        && isOptionalPhoneString(data, 'phone')
+        && isOptionalCleanString(data, 'subject', 160)
+        && isOptionalCleanString(data, 'body', 1000)
+        && isOptionalCleanString(data, 'message', 1000)
+        && isOptionalCleanString(data, 'bookingCode', 24)
+        && isOptionalCleanString(data, 'loop', 40)
+        && data.status in ['queued', 'draft', 'pending', 'sent', 'approved', 'dismissed', 'failed']
+        && hasNoNric(data.status)
+        && isOptionalBool(data, 'dncSafe')
+        && isOptionalBool(data, 'marketingOptIn')
+        && isOptionalCleanString(data, 'error', 300)
+        && isOptionalUidString(data, 'updatedByUid')
+        && data.createdAt is timestamp
+        && isOptionalTimestamp(data, 'updatedAt')
+        && hasValidUpdatedAt(data)
+        && isOptionalTimestamp(data, 'sentAt');
+    }
+
+    function isValidCashierAlert(data) {
+      return data.keys().hasAll(['status', 'createdByUid', 'createdAt'])
+        && data.keys().size() <= 15
+        && data.keys().hasOnly([
+          'id', 'type', 'severity', 'title', 'message', 'tableId',
+          'tableLabel', 'bookingCode', 'acknowledged', 'status',
+          'createdByUid', 'resolvedByUid', 'createdAt', 'updatedAt', 'resolvedAt'
+        ])
+        && isOptionalIdString(data, 'id', 64)
+        && (
+          !('type' in data)
+          || (data.type in [
+                'discount', 'cta_discount', 'void', 'refund', 'comp',
+                'allergy', 'vip', 'bill', 'table_alert', 'manager_override',
+                'general', 'other'
+              ]
+              && hasNoNric(data.type))
+        )
+        && (
+          !('severity' in data)
+          || (data.severity in ['low', 'info', 'medium', 'warning', 'high', 'critical']
+              && hasNoNric(data.severity))
+        )
+        && isOptionalCleanString(data, 'title', 120)
+        && isOptionalCleanString(data, 'message', 400)
+        && isOptionalIdString(data, 'tableId', 64)
+        && isOptionalCleanString(data, 'tableLabel', 40)
+        && isOptionalCleanString(data, 'bookingCode', 24)
+        && isOptionalBool(data, 'acknowledged')
+        && data.status in ['pending', 'acknowledged', 'approved', 'resolved', 'dismissed']
+        && hasNoNric(data.status)
+        && isValidUidString(data.createdByUid)
+        && isOptionalUidString(data, 'resolvedByUid')
+        && data.createdAt is timestamp
+        && isOptionalTimestamp(data, 'updatedAt')
+        && hasValidUpdatedAt(data)
+        && isOptionalTimestamp(data, 'resolvedAt');
+    }
+
+    function isValidShiftState(data) {
+      // managerPinHash removed — stored ONLY in owner-only /secrets/pin.
+      return data.keys().size() >= 1
+        && data.keys().size() <= 15
+        && data.keys().hasOnly([
+          'id', 'date', 'shift', 'status', 'covers', 'waitlistCount',
+          'shawlCount', 'shawlsIssued', 'notes', 'hostOnDuty',
+          'kitchenHold', 'pacingCap', 'openedAt', 'closedAt', 'updatedAt'
+        ])
+        && isOptionalIdString(data, 'id', 40)
+        && (!('date' in data) || isValidDateString(data.date))
+        && isOptionalCleanString(data, 'shift', 32)
+        && (
+          !('status' in data)
+          || (data.status in ['open', 'closed', 'paused', 'handover', 'setup']
+              && hasNoNric(data.status))
+        )
+        && isOptionalIntRange(data, 'covers', 0, 10000)
+        && isOptionalIntRange(data, 'waitlistCount', 0, 1000)
+        && isOptionalIntRange(data, 'shawlCount', 0, 500)
+        && isOptionalIntRange(data, 'shawlsIssued', 0, 500)
+        && isOptionalCleanString(data, 'notes', 500)
+        && isOptionalCleanString(data, 'hostOnDuty', 80)
+        && isOptionalBool(data, 'kitchenHold')
+        && isOptionalIntRange(data, 'pacingCap', 0, 500)
+        && isOptionalTimestamp(data, 'openedAt')
+        && isOptionalTimestamp(data, 'closedAt')
+        && isOptionalTimestamp(data, 'updatedAt')
+        && hasValidUpdatedAt(data);
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll([
+          'tool', 'model', 'decision', 'confidence', 'details', 'actorUid', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'tool', 'model', 'decision', 'confidence', 'details', 'actorUid', 'createdAt'
+        ])
+        && isNonEmptyString(data.tool, 1, 80)
+        && hasNoNric(data.tool)
+        && isNonEmptyString(data.model, 1, 80)
+        && hasNoNric(data.model)
+        && isNonEmptyString(data.decision, 1, 60)
+        && hasNoNric(data.decision)
+        && (data.confidence is int || data.confidence is float)
+        && data.confidence >= 0 && data.confidence <= 1
+        && data.details is string && data.details.size() <= 500
+        && hasNoNric(data.details)
+        && data.actorUid is string
+        && data.actorUid == request.auth.uid
+        && data.createdAt == request.time;
+    }
+
+    function isValidConfig(data) {
+      // Strictly excludes ingestKey (stored ONLY in /secrets/ingest).
+      // Owner-only collection so sheetWebAppUrl is never exposed to staff.
+      return data.keys().hasAll(['createdAt'])
+        && data.keys().hasOnly([
+          'maxPartyAuto', 'totalSeatsCap', 'defaultTurnMin', 'lapsedDays',
+          'reviewLink', 'geminiModel', 'operatingHours', 'address',
+          'restaurantName', 'notes', 'sheetWebAppUrl', 'createdAt', 'updatedAt'
+        ])
+        && isOptionalIntRange(data, 'maxPartyAuto', 0, 50)
+        && isOptionalIntRange(data, 'totalSeatsCap', 1, 1000)
+        && isOptionalIntRange(data, 'defaultTurnMin', 15, 360)
+        && isOptionalIntRange(data, 'lapsedDays', 1, 365)
+        && (!('reviewLink' in data) || isValidHttpsOrEmpty(data.reviewLink, 300))
+        && isOptionalCleanString(data, 'geminiModel', 80)
+        && isOptionalCleanString(data, 'operatingHours', 120)
+        && isOptionalCleanString(data, 'address', 240)
+        && isOptionalCleanString(data, 'restaurantName', 120)
+        && isOptionalCleanString(data, 'notes', 500)
+        && (!('sheetWebAppUrl' in data) || isValidSheetWebAppUrl(data.sheetWebAppUrl))
+        && data.createdAt is timestamp
+        && isOptionalTimestamp(data, 'updatedAt')
+        && hasValidUpdatedAt(data);
+    }
+
+    // ------------------------------------------------------------------------
+    // Public Venue Directory (Safe Public Profile Only — NO ownerUid/secrets)
+    // Clients changing a venue's slug MUST delete /publicVenues/{oldSlug} in
+    // the same writeBatch so stale directory entries are not left behind.
+    // ------------------------------------------------------------------------
+
+    match /publicVenues/{slug} {
+      // Unauthenticated get ONLY for /?book= booking page; list is forbidden.
+      allow get: if true;
+      allow list: if false;
+
+      // Cheap scalar validation BEFORE venueDoc() checks.
+      allow create: if isSignedIn()
+        && isValidPublicVenue(request.resource.data, slug)
+        && canPublishPublicVenue(slug, request.resource.data);
+
+      allow update: if isSignedIn()
+        && isValidPublicVenue(request.resource.data, slug)
+        && 'venueId' in resource.data
+        && request.resource.data.venueId == resource.data.venueId
+        && hasValidUpdatedAtOnUpdate()
+        && isVenueOwner(resource.data.venueId)
+        && (request.resource.data.bookingEnabled == false
+            || (venueDoc(resource.data.venueId).data.get('archived', false) == false
+                && venueDoc(resource.data.venueId).data.get('slug', '') == slug
+                && venueDoc(resource.data.venueId).data.get('bookingEnabled', false) == true
+                && request.resource.data.get('maxPartyAuto', 0)
+                   == venueDoc(resource.data.venueId).data.get('maxPartyAuto', 0)));
+
+      allow delete: if 'venueId' in resource.data
+        && isValidOpaqueVenueId(resource.data.venueId)
+        && isVenueOwner(resource.data.venueId);
+    }
+
+    // ------------------------------------------------------------------------
+    // Private Multi-Tenant Venue Root (NO ingestKey — NEVER public)
+    // ------------------------------------------------------------------------
+
+    match /venues/{venueId} {
+      allow get: if isVenueMemberData(resource.data);
+      allow list: if hasValidListLimit(50)
+        && isVenueMemberData(resource.data);
+
+      // Clients generate an opaque 20..40 char random alphanumeric venueId
+      // (e.g. `crypto.randomUUID().replace(/-/g, '')`), never derived from uid.
+      allow create: if isValidCreateVenueId(venueId)
+        && isValidVenue(request.resource.data)
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && (!('archived' in request.resource.data)
+            || request.resource.data.archived == false);
+
+      // Only immutable ownerUid can modify venue metadata, memberUids, or roles.
+      // Once archived == true, clients cannot unarchive or re-enable bookingEnabled.
+      allow update: if isVenueOwnerData(resource.data)
+        && isValidVenue(request.resource.data)
+        && 'ownerUid' in resource.data
+        && request.resource.data.ownerUid == resource.data.ownerUid
+        && isImmutableIfPresent('createdAt')
+        && hasValidUpdatedAtOnUpdate()
+        && !(resource.data.get('archived', false) == true
+             && (request.resource.data.get('archived', false) == false
+                 || request.resource.data.get('bookingEnabled', false) == true));
+
+      // Spark clients soft-delete/archive via `archived: true` and
+      // `bookingEnabled: false`; hard deletion runs only via Admin SDK.
+      allow delete: if false;
+
+      // ----------------------------------------------------------------------
+      // Subcollection: secrets (OWNER ONLY — ingestKey & managerPinHash)
+      // ----------------------------------------------------------------------
+      match /secrets/ingest {
+        allow get: if isVenueOwner(venueId);
+        allow create: if isSignedIn()
+          && isValidIngestSecret(request.resource.data)
+          && request.resource.data.createdAt == request.time
+          && isVenueOwner(venueId);
+        allow update: if isSignedIn()
+          && isValidIngestSecret(request.resource.data)
+          && isImmutableIfPresent('createdAt')
+          && hasValidUpdatedAtOnUpdate()
+          && isVenueOwner(venueId);
+        allow delete: if isVenueOwner(venueId);
+      }
+
+      // Note: On Spark (owner-only reads), non-owner staff sessions cannot
+      // read managerPinHash directly; staff PIN verification requires an
+      // owner-authenticated session or server-side verification (e.g. Cloud
+      // Functions on Blaze).
+      match /secrets/pin {
+        allow get: if isVenueOwner(venueId);
+        allow create: if isSignedIn()
+          && isValidPinSecret(request.resource.data)
+          && request.resource.data.createdAt == request.time
+          && isVenueOwner(venueId);
+        allow update: if isSignedIn()
+          && isValidPinSecret(request.resource.data)
+          && isImmutableIfPresent('createdAt')
+          && hasValidUpdatedAtOnUpdate()
+          && isVenueOwner(venueId);
+        allow delete: if isVenueOwner(venueId);
+      }
+
+      match /secrets/{otherSecretId} {
+        allow read, write: if false;
+      }
+
+      // ----------------------------------------------------------------------
+      // Subcollection: ingestProofs (WRITE-ONLY atomic webhook key proofs)
+      // Paired in a single Firestore commit/writeBatch with bookings,
+      // quarantine, or missedCalls create so ingestKey is never persisted on
+      // any member-readable document.
+      // ----------------------------------------------------------------------
+      match /ingestProofs/{proofId} {
+        allow read, update, delete: if false;
+        allow create: if isValidIngestProof(request.resource.data, proofId)
+          && !exists(ingestProofPath(venueId, proofId))
+          && matchesVenueIngestKey(venueId, request.resource.data.ingestKey);
+      }
+
+      // ----------------------------------------------------------------------
+      // Subcollection: bookings
+      // Clients MUST pass limit(100) or less (and >= 1) when listing bookings.
+      // ----------------------------------------------------------------------
+      match /bookings/{bookingId} {
+        allow get: if isVenueMember(venueId);
+        allow list: if hasValidListLimit(100)
+          && isVenueMember(venueId);
+
+        // Create allowed via:
+        // (a) Authenticated venue member (NO ingestKey allowed)
+        // (b) Public /?book= direct booking (fail-closed archived/bookingEnabled,
+        //     maxPartyAuto default 0, no NRIC, empty honeypot)
+        // (c) Atomic 2-write commit with /ingestProofs/bookings_${bookingId}
+        allow create: if (
+            isSignedIn()
+            && !('ingestKey' in request.resource.data)
+            && isValidMemberBooking(request.resource.data)
+            && request.resource.data.createdAt == request.time
+            && (!('updatedByUid' in request.resource.data)
+                || request.resource.data.updatedByUid == request.auth.uid)
+            && (!request.resource.data.keys().hasAny(['marketingOptIn'])
+                || request.resource.data.get('updatedByUid', '') == request.auth.uid)
+            && isVenueMember(venueId)
+          ) || (
+            isValidPublicBooking(request.resource.data)
+            && canCreatePublicBooking(venueId, request.resource.data)
+          ) || (
+            isValidIngestBooking(request.resource.data)
+            && hasValidIngestProof(venueId, 'bookings', bookingId)
+          );
+
+        allow update: if isSignedIn()
+          && !('ingestKey' in request.resource.data)
+          && isValidMemberBooking(request.resource.data)
+          && isImmutableIfPresent('createdAt')
+          && hasValidUpdatedAtOnUpdate()
+          && hasValidUpdatedByUidChange()
+          && (
+            !(request.resource.data.diff(resource.data).affectedKeys().hasAny(['marketingOptIn'])
+              || (request.resource.data.diff(resource.data).affectedKeys().hasAny(['phone', 'email'])
+                  && resource.data.get('marketingOptIn', false) == true))
+            || request.resource.data.get('updatedByUid', '') == request.auth.uid
+          )
+          && isVenueMember(venueId);
+
+        allow delete: if isManagerOrOwner(venueId);
+      }
+
+      // ----------------------------------------------------------------------
+      // Subcollection: tables
+      // Clients MUST pass limit(100) or less (and >= 1) when listing tables.
+      // ----------------------------------------------------------------------
+      match /tables/{tableId} {
+        allow get: if isVenueMember(venueId);
+        allow list: if hasValidListLimit(100)
+          && isVenueMember(venueId);
+        allow create: if isSignedIn()
+          && isValidTable(request.resource.data)
+          && (!('createdAt' in request.resource.data)
+              || request.resource.data.createdAt == request.time)
+          && isVenueMember(venueId);
+        allow update: if isSignedIn()
+          && isValidTable(request.resource.data)
+          && isImmutableIfPresent('createdAt')
+          && hasValidUpdatedAtOnUpdate()
+          && isVenueMember(venueId);
+        allow delete: if isManagerOrOwner(venueId);
+      }
+
+      // ----------------------------------------------------------------------
+      // Subcollection: walkins
+      // Clients MUST pass limit(50) or less (and >= 1) when listing walkins.
+      // ----------------------------------------------------------------------
+      match /walkins/{walkinId} {
+        allow get: if isVenueMember(venueId);
+        allow list: if hasValidListLimit(50)
+          && isVenueMember(venueId);
+        allow create: if isSignedIn()
+          && isValidWalkin(request.resource.data)
+          && request.resource.data.createdAt == request.time
+          && isVenueMember(venueId);
+        allow update: if isSignedIn()
+          && isValidWalkin(request.resource.data)
+          && isImmutableIfPresent('createdAt')
+          && hasValidUpdatedAtOnUpdate()
+          && isVenueMember(venueId);
+        allow delete: if isManagerOrOwner(venueId);
+      }
+
+      // ----------------------------------------------------------------------
+      // Subcollection: customers (PII — owner/member ONLY)
+      // Clients MUST pass limit(100) or less (and >= 1) when listing customers.
+      // ----------------------------------------------------------------------
+      match /customers/{customerId} {
+        allow get: if isVenueMember(venueId);
+        allow list: if hasValidListLimit(100)
+          && isVenueMember(venueId);
+        allow create: if isSignedIn()
+          && isValidCustomer(request.resource.data)
+          && request.resource.data.createdAt == request.time
+          && (!('updatedByUid' in request.resource.data)
+              || request.resource.data.updatedByUid == request.auth.uid)
+          && (!request.resource.data.keys().hasAny(['marketingOptIn', 'dncChecked'])
+              || request.resource.data.get('updatedByUid', '') == request.auth.uid)
+          && isVenueMember(venueId);
+        allow update: if isSignedIn()
+          && isValidCustomer(request.resource.data)
+          && isImmutableIfPresent('createdAt')
+          && hasValidUpdatedAtOnUpdate()
+          && hasValidUpdatedByUidChange()
+          && (
+            !(request.resource.data.diff(resource.data).affectedKeys().hasAny(['marketingOptIn', 'dncChecked'])
+              || (request.resource.data.diff(resource.data).affectedKeys().hasAny(['phone', 'email'])
+                  && (resource.data.get('marketingOptIn', false) == true
+                      || resource.data.get('dncChecked', false) == true)))
+            || request.resource.data.get('updatedByUid', '') == request.auth.uid
+          )
+          && isVenueMember(venueId);
+        allow delete: if isManagerOrOwner(venueId);
+      }
+
+      // ----------------------------------------------------------------------
+      // Subcollection: quarantine (NO ingestKey persisted)
+      // Clients MUST pass limit(50) or less (and >= 1) when listing items.
+      // Webhook create requires atomic /ingestProofs/quarantine_${quarantineId}.
+      // ----------------------------------------------------------------------
+      match /quarantine/{quarantineId} {
+        allow get: if isVenueMember(venueId);
+        allow list: if hasValidListLimit(50)
+          && isVenueMember(venueId);
+        allow create: if (
+            isSignedIn()
+            && !('ingestKey' in request.resource.data)
+            && isValidMemberQuarantine(request.resource.data)
+            && request.resource.data.createdAt == request.time
+            && (!('receivedAt' in request.resource.data)
+                || request.resource.data.receivedAt == request.time)
+            && request.resource.data.get('status', '') in ['PENDING', 'pending']
+            && !('resolvedAt' in request.resource.data)
+            && !('resolvedByUid' in request.resource.data)
+            && isVenueMember(venueId)
+          ) || (
+            isValidIngestQuarantine(request.resource.data)
+            && hasValidIngestProof(venueId, 'quarantine', quarantineId)
+          );
+        allow update: if isSignedIn()
+          && !('ingestKey' in request.resource.data)
+          && isValidMemberQuarantine(request.resource.data)
+          && isImmutableIfPresent('subject')
+          && isImmutableIfPresent('rawBody')
+          && isImmutableIfPresent('sender')
+          && isImmutableIfPresent('source')
+          && isImmutableIfPresent('receivedAt')
+          && isImmutableIfPresent('createdAt')
+          && hasValidUpdatedAtOnUpdate()
+          && !(resource.data.get('status', '') in [
+                'APPROVED', 'approved', 'DISMISSED', 'dismissed', 'REJECTED', 'rejected'
+              ])
+          && (
+            request.resource.data.status in [
+                'APPROVED', 'approved', 'DISMISSED', 'dismissed', 'REJECTED', 'rejected'
+              ]
+              ? ('resolvedByUid' in request.resource.data
+                 && request.resource.data.resolvedByUid == request.auth.uid
+                 && 'resolvedAt' in request.resource.data
+                 && request.resource.data.resolvedAt == request.time)
+              : (isImmutableIfPresent('resolvedByUid')
+                 && isImmutableIfPresent('resolvedAt'))
+          )
+          && isVenueMember(venueId);
+        allow delete: if isManagerOrOwner(venueId);
+      }
+
+      // ----------------------------------------------------------------------
+      // Subcollection: missedCalls (NO ingestKey persisted)
+      // Clients MUST pass limit(50) or less (and >= 1) when listing calls.
+      // Webhook create requires atomic /ingestProofs/missedCalls_${callId}.
+      // ----------------------------------------------------------------------
+      match /missedCalls/{callId} {
+        allow get: if isVenueMember(venueId);
+        allow list: if hasValidListLimit(50)
+          && isVenueMember(venueId);
+        allow create: if (
+            isSignedIn()
+            && !('ingestKey' in request.resource.data)
+            && isValidMemberMissedCall(request.resource.data)
+            && request.resource.data.createdAt == request.time
+            && (!('receivedAt' in request.resource.data)
+                || request.resource.data.receivedAt == request.time)
+            && (!('status' in request.resource.data)
+                || request.resource.data.status in ['new', 'pending'])
+            && (!('callbackSent' in request.resource.data)
+                || request.resource.data.callbackSent == false)
+            && isVenueMember(venueId)
+          ) || (
+            isValidIngestMissedCall(request.resource.data)
+            && hasValidIngestProof(venueId, 'missedCalls', callId)
+          );
+        allow update: if isSignedIn()
+          && !('ingestKey' in request.resource.data)
+          && isValidMemberMissedCall(request.resource.data)
+          && isImmutableIfPresent('phone')
+          && isImmutableIfPresent('source')
+          && isImmutableIfPresent('receivedAt')
+          && isImmutableIfPresent('createdAt')
+          && hasValidUpdatedAtOnUpdate()
+          && !(resource.data.get('status', '') in [
+                'callback_sent', 'recovered', 'resolved', 'dismissed', 'ignored'
+              ])
+          && (resource.data.get('callbackSent', false) != true
+              || request.resource.data.get('callbackSent', false) == true)
+          && (request.resource.data.get('status', '') != 'callback_sent'
+              || request.resource.data.get('callbackSent', false) == true)
+          && isVenueMember(venueId);
+        allow delete: if isManagerOrOwner(venueId);
+      }
+
+      // ----------------------------------------------------------------------
+      // Subcollection: agentOutbox
+      // Clients MUST pass limit(100) or less (and >= 1) when listing outbox.
+      // ----------------------------------------------------------------------
+      match /agentOutbox/{outboxId} {
+        allow get: if isVenueMember(venueId);
+        allow list: if hasValidListLimit(100)
+          && isVenueMember(venueId);
+        allow create: if isSignedIn()
+          && isValidAgentOutbox(request.resource.data)
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.status in ['queued', 'draft', 'pending']
+          && !('sentAt' in request.resource.data)
+          && (!('updatedByUid' in request.resource.data)
+              || request.resource.data.updatedByUid == request.auth.uid)
+          && (!request.resource.data.keys().hasAny(['dncSafe', 'marketingOptIn'])
+              || request.resource.data.get('updatedByUid', '') == request.auth.uid)
+          && isVenueMember(venueId);
+        allow update: if isSignedIn()
+          && isValidAgentOutbox(request.resource.data)
+          && isImmutableIfPresent('createdAt')
+          && hasValidUpdatedAtOnUpdate()
+          && hasValidUpdatedByUidChange()
+          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny([
+                'status', 'dncSafe', 'marketingOptIn', 'channel', 'recipient',
+                'phone', 'body', 'message', 'subject', 'guest', 'bookingCode',
+                'loop'
+              ])
+              || request.resource.data.get('updatedByUid', '') == request.auth.uid)
+          && (!('status' in request.resource.data)
+              || request.resource.data.status != 'sent'
+              || request.resource.data.get('dncSafe', false) == true)
+          && (!('dncSafe' in resource.data) || 'dncSafe' in request.resource.data)
+          && !(resource.data.get('status', '') in ['sent', 'dismissed'])
+          && (resource.data.get('status', '') != 'approved'
+              || request.resource.data.status in ['queued', 'draft']
+              || (isImmutableIfPresent('channel')
+                  && isImmutableIfPresent('recipient')
+                  && isImmutableIfPresent('phone')
+                  && isImmutableIfPresent('guest')
+                  && isImmutableIfPresent('subject')
+                  && isImmutableIfPresent('body')
+                  && isImmutableIfPresent('message')
+                  && isImmutableIfPresent('bookingCode')
+                  && isImmutableIfPresent('loop')
+                  && isImmutableIfPresent('dncSafe')
+                  && isImmutableIfPresent('marketingOptIn')))
+          && (
+            (request.resource.data.status == 'sent'
+             && resource.data.get('status', '') != 'sent')
+              ? ('sentAt' in request.resource.data
+                 && request.resource.data.sentAt == request.time)
+              : isImmutableIfPresent('sentAt')
+          )
+          && isVenueMember(venueId);
+        allow delete: if isManagerOrOwner(venueId);
+      }
+
+      // ----------------------------------------------------------------------
+      // Subcollection: cashierAlerts
+      // Members may read/list (limit <= 50) and create attributed pending alerts.
+      // ONLY owner, manager, or cashier may update status/ack/resolution;
+      // payload fields, createdByUid/createdAt, and terminal statuses are
+      // strictly locked. ONLY the venue owner may delete non-terminal alerts
+      // (resolved audit trails can never be deleted).
+      // ----------------------------------------------------------------------
+      match /cashierAlerts/{alertId} {
+        allow get: if isVenueMember(venueId);
+        allow list: if hasValidListLimit(50)
+          && isVenueMember(venueId);
+        allow create: if isSignedIn()
+          && isValidCashierAlert(request.resource.data)
+          && request.resource.data.createdByUid == request.auth.uid
+          && request.resource.data.status == 'pending'
+          && (!('acknowledged' in request.resource.data)
+              || request.resource.data.acknowledged == false)
+          && !('resolvedAt' in request.resource.data)
+          && !('resolvedByUid' in request.resource.data)
+          && request.resource.data.createdAt == request.time
+          && isVenueMember(venueId);
+        allow update: if isSignedIn()
+          && isValidCashierAlert(request.resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'acknowledged', 'resolvedAt', 'resolvedByUid', 'updatedAt'
+          ])
+          && isImmutableIfPresent('createdAt')
+          && isImmutableIfPresent('createdByUid')
+          && hasValidUpdatedAtOnUpdate()
+          && !(resource.data.get('status', '') in ['approved', 'resolved', 'dismissed'])
+          && !(resource.data.get('status', '') == 'acknowledged'
+               && request.resource.data.status == 'pending')
+          && (request.resource.data.status != 'acknowledged'
+              || request.resource.data.get('acknowledged', false) == true)
+          && (request.resource.data.status != 'pending'
+              || request.resource.data.get('acknowledged', false) == false)
+          && (resource.data.get('acknowledged', false) != true
+              || request.resource.data.get('acknowledged', false) == true)
+          && (
+            request.resource.data.status in ['approved', 'resolved', 'dismissed']
+              ? ('resolvedByUid' in request.resource.data
+                 && request.resource.data.resolvedByUid == request.auth.uid
+                 && 'resolvedAt' in request.resource.data
+                 && request.resource.data.resolvedAt == request.time)
+              : (isImmutableIfPresent('resolvedByUid')
+                 && isImmutableIfPresent('resolvedAt'))
+          )
+          && isCashierOrAbove(venueId);
+        allow delete: if !(resource.data.get('status', '') in ['approved', 'resolved', 'dismissed'])
+          && isVenueOwner(venueId);
+      }
+
+      // ----------------------------------------------------------------------
+      // Subcollection: shiftState (NO managerPinHash — see /secrets/pin)
+      // Clients MUST pass limit(50) or less (and >= 1) when listing shifts.
+      // ----------------------------------------------------------------------
+      match /shiftState/{shiftId} {
+        allow get: if isVenueMember(venueId);
+        allow list: if hasValidListLimit(50)
+          && isVenueMember(venueId);
+        allow create: if isSignedIn()
+          && isValidShiftState(request.resource.data)
+          && isVenueMember(venueId);
+        allow update: if isSignedIn()
+          && isValidShiftState(request.resource.data)
+          && hasValidUpdatedAtOnUpdate()
+          && isVenueMember(venueId);
+        allow delete: if isVenueOwner(venueId);
+      }
+
+      // ----------------------------------------------------------------------
+      // Subcollection: auditLogs (STRICTLY APPEND-ONLY)
+      // Clients MUST pass limit(100) or less (and >= 1) when listing logs.
+      // ----------------------------------------------------------------------
+      match /auditLogs/{logId} {
+        allow get: if isVenueMember(venueId);
+        allow list: if hasValidListLimit(100)
+          && isVenueMember(venueId);
+        allow create: if isSignedIn()
+          && isValidAuditLog(request.resource.data)
+          && isVenueMember(venueId);
+        allow update, delete: if false;
+      }
+
+      // ----------------------------------------------------------------------
+      // Subcollection: config (OWNER ONLY — sheetWebAppUrl, NO ingestKey)
+      // Clients MUST pass limit(20) or less (and >= 1) when listing config.
+      // ----------------------------------------------------------------------
+      match /config/{configId} {
+        allow get: if isVenueOwner(venueId);
+        allow list: if hasValidListLimit(20)
+          && isVenueOwner(venueId);
+        allow create: if isSignedIn()
+          && isValidConfig(request.resource.data)
+          && request.resource.data.createdAt == request.time
+          && isVenueOwner(venueId);
+        allow update: if isSignedIn()
+          && isValidConfig(request.resource.data)
+          && isImmutableIfPresent('createdAt')
+          && hasValidUpdatedAtOnUpdate()
+          && isVenueOwner(venueId);
+        allow delete: if isVenueOwner(venueId);
+      }
+    }
+
+    // ------------------------------------------------------------------------
+    // Explicit Default-Deny Catch-All
+    // ------------------------------------------------------------------------
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
